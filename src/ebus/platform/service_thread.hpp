@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <ebus/detail/delegate.hpp>
 #include <ebus/detail/protocol_limits.hpp>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -21,6 +22,8 @@
 #elif defined(POSIX)
 #include <thread>
 #endif
+
+#include "utils/logger.hpp"
 
 namespace ebus::detail::platform {
 
@@ -46,17 +49,33 @@ class ServiceThread {
   ~ServiceThread() { join(); }
   void start() {
 #if defined(ESP_PLATFORM)
-    if (done_sem_ == nullptr) done_sem_ = xSemaphoreCreateBinary();
-    xTaskCreatePinnedToCore(
+    if (done_sem_ != nullptr) join();
+    done_sem_ = xSemaphoreCreateBinary();
+    if (done_sem_ == nullptr) {
+      EBUS_LOG_ERROR("ServiceThread '" + name_ +
+                     "' failed to create completion semaphore");
+      return;
+    }
+
+    completed_.store(false, std::memory_order_release);
+    BaseType_t result = xTaskCreatePinnedToCore(
         [](void* arg) {
           auto* self = static_cast<ServiceThread*>(arg);
           self->func_();
-          xSemaphoreGive(self->done_sem_);
+          self->completed_.store(true, std::memory_order_release);
           self->handle_ = nullptr;
+          xSemaphoreGive(self->done_sem_);
           vTaskDelete(NULL);
         },
         name_.c_str(), stack_size_, this, priority_, &handle_,
         (core_ >= 0) ? core_ : tskNO_AFFINITY);
+    if (result != pdPASS) {
+      completed_.store(true, std::memory_order_release);
+      vSemaphoreDelete(done_sem_);
+      done_sem_ = nullptr;
+      handle_ = nullptr;
+      EBUS_LOG_ERROR("ServiceThread '" + name_ + "' failed to start");
+    }
 #elif defined(POSIX)
     if (thread_.joinable()) thread_.join();
     thread_ = std::thread(func_);
@@ -65,12 +84,19 @@ class ServiceThread {
 
   void join() {
 #if defined(ESP_PLATFORM)
-    if (handle_ && done_sem_) {
-      xSemaphoreTake(
-          done_sem_,
-          pdMS_TO_TICKS(OrchestrationLimits::termination_timeout_ms));
+    if (done_sem_ != nullptr) {
+      const TickType_t wait_ticks =
+          pdMS_TO_TICKS(OrchestrationLimits::termination_timeout_ms);
+      uint32_t waited_ms = 0;
+      while (xSemaphoreTake(done_sem_, wait_ticks) != pdTRUE) {
+        waited_ms += OrchestrationLimits::termination_timeout_ms;
+        EBUS_LOG_ERROR("ServiceThread '" + name_ +
+                       "' still running after " + std::to_string(waited_ms) +
+                       " ms; waiting before releasing its resources");
+      }
       vSemaphoreDelete(done_sem_);
       done_sem_ = nullptr;
+      handle_ = nullptr;
     }
 #elif defined(POSIX)
     if (thread_.joinable()) {
@@ -88,7 +114,7 @@ class ServiceThread {
     s.task_stack_bytes =
         static_cast<int32_t>(stack_size_ * sizeof(StackType_t));
     // if task handle exists, get high water mark (words) -> bytes.
-    if (handle_) {
+    if (handle_ && !completed_.load(std::memory_order_acquire)) {
       UBaseType_t words_free = uxTaskGetStackHighWaterMark(handle_);
       s.task_stack_free_bytes =
           static_cast<int32_t>(words_free * sizeof(StackType_t));
@@ -113,6 +139,7 @@ class ServiceThread {
 #if defined(ESP_PLATFORM)
   TaskHandle_t handle_ = nullptr;
   SemaphoreHandle_t done_sem_ = nullptr;
+  std::atomic<bool> completed_{true};
 #elif defined(POSIX)
   std::thread thread_{};
 #endif
