@@ -425,6 +425,10 @@ TEST_CASE("ConfigValidator: validateJson hex strings", "[app][config][json]") {
         R"({"network": {"port_regular": "0x0d05"}})"));  // 3333
     REQUIRE_FALSE(
         ConfigValidator::validateJson(R"({"network": {"port_regular": 0}})"));
+    REQUIRE(ConfigValidator::validateJson(
+        R"({"network": {"port_telegram": 3336}})"));
+    REQUIRE_FALSE(
+        ConfigValidator::validateJson(R"({"network": {"port_telegram": 0}})"));
   }
 }
 

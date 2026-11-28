@@ -50,6 +50,7 @@ TEST_CASE("ConfigValidator: Validation Logic", "[detail][config]") {
     config.runtime.network.port_regular = 3333;
     config.runtime.network.port_readonly = 3334;
     config.runtime.network.port_enhanced = 3335;
+    config.runtime.network.port_telegram = 3336;
     REQUIRE(ConfigValidator::validate(config) == true);
 
     // Invalid port 0
@@ -59,6 +60,10 @@ TEST_CASE("ConfigValidator: Validation Logic", "[detail][config]") {
 
     // Duplicate ports
     config.runtime.network.port_readonly = 3333;
+    REQUIRE(ConfigValidator::validate(config) == false);
+    config.runtime.network.port_readonly = 3334;
+
+    config.runtime.network.port_telegram = 3335;
     REQUIRE(ConfigValidator::validate(config) == false);
   }
 }

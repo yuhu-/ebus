@@ -23,6 +23,7 @@
 #include "app/poll_manager.hpp"
 #include "app/reactor.hpp"
 #include "app/scheduler.hpp"
+#include "app/telegram_client.hpp"
 #include "core/bus_handler.hpp"
 #include "core/bus_monitor.hpp"
 #include "core/handler.hpp"
@@ -63,6 +64,7 @@ struct Impl {
   std::unique_ptr<ebus::VirtualBus> virtual_bus_;
 #endif
   std::unique_ptr<detail::ClientManager> client_manager_;
+  std::unique_ptr<detail::TelegramClient> telegram_client_;
 
   std::atomic<LogLevel> log_level_{LogLevel::error};
   std::atomic<uint8_t> address_{0xff};
@@ -83,6 +85,22 @@ struct Impl {
   bool isSchedulerFull() const;
   bool isHandlerBusy() const;
   bool isSystemBusy() const;
+
+  void dispatchProtocolInfo(const ProtocolInfo& info) {
+    if (telegram_client_) telegram_client_->onProtocolInfo(info);
+    if (user_protocol_callback_) user_protocol_callback_(info);
+  }
+
+  void updateProtocolDispatch() {
+    if (!reactor_) return;
+    if (telegram_client_ || user_protocol_callback_) {
+      reactor_->setProtocolCallback(
+          detail::Delegate<void(const ProtocolInfo&)>::bind<
+              Impl, &Impl::dispatchProtocolInfo>(this));
+    } else {
+      reactor_->setProtocolCallback(nullptr);
+    }
+  }
 };
 
 Controller::Controller() : impl_(new Impl()) {}
@@ -109,7 +127,16 @@ bool Controller::start() {
   impl_->bus_->start();
   impl_->client_manager_->start(config_.runtime);
 
-  impl_->reactor_->setProtocolCallback(impl_->user_protocol_callback_);
+  if (config_.runtime.network.enable_server) {
+    impl_->telegram_client_ = std::make_unique<detail::TelegramClient>(
+        config_.runtime.network.port_telegram,
+        config_.runtime.network.session_timeout_ms, *this);
+    if (!impl_->telegram_client_->start()) {
+      impl_->telegram_client_.reset();
+      EBUS_LOG_ERROR("[Controller] Failed to start telegram listener");
+    }
+  }
+  impl_->updateProtocolDispatch();
   impl_->reactor_->setTraceCallback(impl_->user_trace_callback_);
   impl_->reactor_->setLogLevel(impl_->log_level_.load());
 
@@ -126,7 +153,10 @@ void Controller::stop() {
   bool expected = true;
   if (!impl_->running_.compare_exchange_strong(expected, false)) return;
 
+  if (impl_->telegram_client_) impl_->telegram_client_->stop();
   impl_->reactor_->stop();
+  impl_->telegram_client_.reset();
+  impl_->updateProtocolDispatch();
 
   impl_->client_manager_->stop();
   impl_->scheduler_->stop();
@@ -350,9 +380,7 @@ void Controller::setProtocolCallback(ProtocolCallback callback) {
   detail::platform::LockGuard<detail::platform::RecursiveMutex> lock(
       impl_->config_mutex_);
   impl_->user_protocol_callback_ = std::move(callback);
-  if (impl_->reactor_) {
-    impl_->reactor_->setProtocolCallback(impl_->user_protocol_callback_);
-  }
+  impl_->updateProtocolDispatch();
 }
 
 void Controller::setTraceCallback(TraceCallback callback) {

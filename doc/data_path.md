@@ -13,6 +13,16 @@ The ClientManager monitors network sockets. When a remote tool sends a byte,
 it bypasses the Scheduler and attempts to request the bus via the Request tracker
 immediately, mimicking a local master.
 
+### Telegram Path: ###
+A remote client connects to the Controller-owned `TelegramClient` listener
+(default TCP port 3336) and submits one complete telegram per newline-delimited
+hex line: `ZZ PB SB NN [Data]`. The listener validates the request and enqueues
+it through `Controller::enqueue()`, so it uses the normal Scheduler and
+arbitration path rather than injecting bytes onto the bus. The Controller
+dispatches the matching `ProtocolInfo` by `session_id`; the listener returns one
+newline-delimited JSON transaction result on the requesting socket. This is a
+separate request/response interface, not a `ClientManager` byte-stream client.
+
 ### Priority and Preemption: ###
 The Scheduler manages bus access using a priority queue. Background tasks like the
 `DeviceScanner` enqueue commands with a low priority (default 5). Application-level
@@ -56,4 +66,12 @@ ensuring that user commands are prioritized over routine discovery tasks.
                      [ BusPosix (Linux) ]    [ BusEsp (ESP32) ]
                             |                         |
                      (/dev/ttyUSBx)            (UART Hardware)
+```
+
+The full-telegram socket path is distinct from the bridge path:
+
+```text
+TCP peer (:3336) <-> TelegramClient -> Controller::enqueue() -> Scheduler
+      ^                                                        |
+      +----- JSON result <-- session-correlated callback <-----+
 ```

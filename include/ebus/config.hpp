@@ -40,6 +40,7 @@ struct RuntimeConfig {
     uint16_t port_regular = 3333;
     uint16_t port_readonly = 3334;
     uint16_t port_enhanced = 3335;
+    uint16_t port_telegram = 3336;
     uint32_t keepalive_idle_sec = 5;
     uint32_t keepalive_interval_sec = 2;
     uint32_t keepalive_count = 3;

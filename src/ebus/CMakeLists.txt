@@ -13,6 +13,7 @@ set(APP_SOURCES
     app/poll_manager.cpp
     app/reactor.cpp
     app/scheduler.cpp
+    app/telegram_client.cpp
 )
 
 # Core Protocol Logic

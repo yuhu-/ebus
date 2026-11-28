@@ -60,6 +60,24 @@ cmake -DEBUS_MINIMAL_DIAGNOSTICS=ON ..
 
 The library features a priority-based `Scheduler`. Background tasks, such as the `DeviceScanner`, operate at a low priority (default 5). Applications can use the `Controller::enqueue` method with higher priority values (up to 255) to ensure critical messages preempt background traffic, guaranteeing minimal latency for user-initiated commands.
 
+### Full-Telegram TCP Interface
+
+In `RuntimeConfig`, enable `network.enable_server` to start the Controller's
+separate full-telegram listener on `network.port_telegram` (default 3336). Send
+one newline-delimited hex request per transaction in the form
+`ZZ PB SB NN [Data]`; the client omits the source address (`QQ`) and CRC, which
+the library generates while handling arbitration and bus timing. The listener
+replies with one newline-delimited JSON result per request and supports
+multiple requests on a connection. This request/response interface is separate
+from the byte-stream bridge ports managed by `ClientManager`.
+
+The standard-library reference client in `tools/telegram_client.py` can submit
+one or more requests:
+
+```bash
+python3 tools/telegram_client.py --host esp-ebus.local "15 07 04 00"
+```
+
 ### Tools
 
 **ebusread**: A diagnostic tool that interprets incoming streams as eBUS telegrams. Supports files, devices, pipes, and TCP sockets.
@@ -67,6 +85,8 @@ The library features a priority-based `Scheduler`. Background tasks, such as the
 **ebusproxy**: The primary development tool used by external clients, supporting both hardware device interaction and virtual bus simulation modes.
 
 **playground**: A developer sandbox for testing library features and protocol edge cases.
+
+**telegram_client.py**: A small TCP client for the full-telegram interface. It prints each transaction result as formatted JSON.
 
 ### Quick Start
 

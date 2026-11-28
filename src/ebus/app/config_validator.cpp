@@ -37,11 +37,14 @@ bool ConfigValidator::validate(const EbusConfig& config) {
   // 4. Network & Logging
   if (r.network.enable_server) {
     if (r.network.port_regular == 0 || r.network.port_readonly == 0 ||
-        r.network.port_enhanced == 0)
+        r.network.port_enhanced == 0 || r.network.port_telegram == 0)
       return false;
     if (r.network.port_regular == r.network.port_readonly ||
         r.network.port_regular == r.network.port_enhanced ||
-        r.network.port_readonly == r.network.port_enhanced)
+        r.network.port_regular == r.network.port_telegram ||
+        r.network.port_readonly == r.network.port_enhanced ||
+        r.network.port_readonly == r.network.port_telegram ||
+        r.network.port_enhanced == r.network.port_telegram)
       return false;
     if (r.network.keepalive_idle_sec == 0) return false;
     if (r.network.keepalive_interval_sec == 0) return false;
@@ -129,6 +132,11 @@ bool ConfigValidator::validateJson(std::string_view json) {
   }
 
   if (reader.get("network.port_enhanced") == JsonReader::Token::number) {
+    auto val = reader.asNumStrict<uint16_t>();
+    if (!val || *val == 0) return false;
+  }
+
+  if (reader.get("network.port_telegram") == JsonReader::Token::number) {
     auto val = reader.asNumStrict<uint16_t>();
     if (!val || *val == 0) return false;
   }

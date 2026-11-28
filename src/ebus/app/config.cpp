@@ -36,6 +36,7 @@ void RuntimeConfig::toJson(detail::JsonWriter& writer) const {
     writer.writeField("port_regular", network.port_regular);
     writer.writeField("port_readonly", network.port_readonly);
     writer.writeField("port_enhanced", network.port_enhanced);
+    writer.writeField("port_telegram", network.port_telegram);
     writer.writeField("keepalive_idle_sec", network.keepalive_idle_sec);
     writer.writeField("keepalive_interval_sec", network.keepalive_interval_sec);
     writer.writeField("keepalive_count", network.keepalive_count);
@@ -165,6 +166,12 @@ bool RuntimeConfig::mergeFromJson(std::string_view json) {
             inner.next();
             auto val = inner.asNumStrict<uint16_t>();
             if (val) network.port_enhanced = *val;
+            return val.has_value();
+          }
+          if (k == "port_telegram") {
+            inner.next();
+            auto val = inner.asNumStrict<uint16_t>();
+            if (val) network.port_telegram = *val;
             return val.has_value();
           }
           if (k == "keepalive_idle_sec") {
