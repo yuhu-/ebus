@@ -881,10 +881,10 @@ Sequence encodeString(const Meta& meta, const DataValue& value) {
         return Sequence{};
       }
       if (grp < 0 || grp > 0x1f || num < 0 || num > 0x7f) return Sequence{};
-      const unsigned value =
+      const unsigned packed_value =
           (static_cast<unsigned>(grp) << 7) | static_cast<unsigned>(num);
-      s.push_back(static_cast<uint8_t>(value & 0xff), false);
-      s.push_back(static_cast<uint8_t>((value >> 8) & 0xff), false);
+      s.push_back(static_cast<uint8_t>(packed_value & 0xff), false);
+      s.push_back(static_cast<uint8_t>((packed_value >> 8) & 0xff), false);
       return s;
     }
     case Fmt::none:
