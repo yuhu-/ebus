@@ -8,6 +8,7 @@
 #include <ebus/detail/delegate.hpp>
 #include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
+#include <ebus/priority.hpp>
 #include <ebus/utils.hpp>
 
 #if EBUS_SIMULATION
@@ -432,8 +433,7 @@ void Controller::clearPollItems() {
 }
 
 void Controller::triggerInquiryOfExistence() {
-  enqueue(detail::DeviceLimits::scan_priority,
-          ebus::Sequence::inquiryOfExistence());
+  enqueue(ebus::priority::scan, ebus::Sequence::inquiryOfExistence());
 }
 
 void Controller::initFullScan(bool enable) {

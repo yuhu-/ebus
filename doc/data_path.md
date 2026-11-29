@@ -24,10 +24,11 @@ newline-delimited JSON transaction result on the requesting socket. This is a
 separate request/response interface, not a `ClientManager` byte-stream client.
 
 ### Priority and Preemption: ###
-The Scheduler manages bus access using a priority queue. Background tasks like the
-`DeviceScanner` enqueue commands with a low priority (default 5). Application-level
-requests can specify higher priorities (up to 255) to preempt this background traffic,
-ensuring that user commands are prioritized over routine discovery tasks.
+The Scheduler manages bus access using a priority queue; higher values are
+scheduled first. Built-in traffic uses the shared `ebus::priority` levels:
+`internal` 5, `send` 4, `schedule` 3, `scan` 2, and `fullscan` 1. Applications
+may still pass custom priorities across the `uint8_t` range to
+`Controller::enqueue()`.
 
 ### Data Path: ###
 ```

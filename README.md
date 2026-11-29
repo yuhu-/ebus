@@ -58,7 +58,10 @@ cmake -DEBUS_MINIMAL_DIAGNOSTICS=ON ..
 
 ### Scheduling and Priorities
 
-The library features a priority-based `Scheduler`. Background tasks, such as the `DeviceScanner`, operate at a low priority (default 5). Applications can use the `Controller::enqueue` method with higher priority values (up to 255) to ensure critical messages preempt background traffic, guaranteeing minimal latency for user-initiated commands.
+The library features a priority-based `Scheduler`; higher values are scheduled
+first. Built-in traffic uses the shared `ebus::priority` levels: `internal` 5,
+`send` 4, `schedule` 3, `scan` 2, and `fullscan` 1. Applications can use
+`Controller::enqueue()` with custom priorities across the `uint8_t` range.
 
 ### Full-Telegram TCP Interface
 

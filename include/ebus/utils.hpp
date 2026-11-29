@@ -76,6 +76,22 @@ void appendEscapedJson(std::string& out, std::string_view s);
  */
 void appendHex(std::string& out, ByteView data);
 
+enum class HexDecodeResult : uint8_t {
+  success,
+  invalid_hex,
+  input_too_long,
+  output_too_small
+};
+
+/**
+ * Decodes pairs of hexadecimal digits into a caller-provided buffer.
+ * Spaces and tabs are accepted between byte pairs. The output size is zero
+ * unless the entire input is valid and at least one byte was decoded.
+ */
+HexDecodeResult decodeHex(std::string_view hex, uint8_t* out,
+                          size_t out_capacity, size_t& out_size,
+                          size_t max_input_size) noexcept;
+
 /**
  * Forward declaration for Sequence to break header dependency.
  */

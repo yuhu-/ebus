@@ -14,6 +14,8 @@ set(APP_SOURCES
     app/reactor.cpp
     app/scheduler.cpp
     app/telegram_client.cpp
+    app/telegram_request.cpp
+    app/telegram_transaction.cpp
 )
 
 # Core Protocol Logic

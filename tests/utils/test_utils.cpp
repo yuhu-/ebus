@@ -53,6 +53,32 @@ TEST_CASE("Utils: Conversions", "[utils][utils]") {
   REQUIRE(res == vec);
 }
 
+TEST_CASE("Utils: Strict hex decoding", "[utils][utils][hex]") {
+  uint8_t output[4]{};
+  size_t output_size = 99;
+
+  REQUIRE(ebus::decodeHex(" FE\t07 04 ", output, sizeof(output), output_size,
+                          16) == ebus::HexDecodeResult::success);
+  REQUIRE(output_size == 3);
+  REQUIRE(output[0] == 0xfe);
+  REQUIRE(output[1] == 0x07);
+  REQUIRE(output[2] == 0x04);
+
+  for (std::string_view invalid : {"", "  ", "f", "fg", "f e"}) {
+    output_size = 99;
+    REQUIRE(ebus::decodeHex(invalid, output, sizeof(output), output_size, 16) ==
+            ebus::HexDecodeResult::invalid_hex);
+    REQUIRE(output_size == 0);
+  }
+
+  REQUIRE(ebus::decodeHex("01 02", output, 1, output_size, 16) ==
+          ebus::HexDecodeResult::output_too_small);
+  REQUIRE(output_size == 0);
+  REQUIRE(ebus::decodeHex("01 02", output, sizeof(output), output_size, 4) ==
+          ebus::HexDecodeResult::input_too_long);
+  REQUIRE(output_size == 0);
+}
+
 TEST_CASE("Utils: toNumStrict rejects partial input", "[utils][utils]") {
   // Integers were already strict; floats fell back to lenient parsing.
   REQUIRE(ebus::toNumStrict<int>("123").value_or(-1) == 123);

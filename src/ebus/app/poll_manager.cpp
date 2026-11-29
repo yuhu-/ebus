@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <ebus/detail/json_reader.hpp>
 #include <ebus/detail/protocol_limits.hpp>
+#include <ebus/priority.hpp>
 #include <ebus/utils.hpp>
 
 namespace ebus::detail {
@@ -132,7 +133,7 @@ bool PollManager::mergeFromJson(const std::string& json) {
     if (t == detail::JsonReader::Token::error) return false;
 
     if (t == detail::JsonReader::Token::object_start) {
-      uint8_t priority = 5;
+      uint8_t priority = ebus::priority::schedule;
       std::string message_hex;
       uint32_t interval = 1000;
       bool ok = true;

@@ -10,6 +10,7 @@
 #include <ebus/callbacks.hpp>
 #include <ebus/controller.hpp>
 #include <ebus/detail/protocol_limits.hpp>
+#include <ebus/detail/telegram_transaction.hpp>
 #include <ebus/types.hpp>
 #include <memory>
 #include <string_view>
@@ -46,19 +47,9 @@ namespace ebus::detail {
 class TelegramClient {
  public:
   struct Completion {
-    uint32_t session_id = 0;
     int client_fd = -1;
     uint64_t client_id = 0;
-    uint64_t timestamp = 0;
-    bool is_error = false;
-    uint8_t attempts = 0;
-    TelegramType telegram_type = TelegramType::undefined;
-    ProtocolError protocol_error = ProtocolError::none;
-    RequestResult result = RequestResult::observe_data;
-    uint8_t master[SequenceLimits::max_telegram_bytes]{};
-    uint8_t slave[SequenceLimits::max_telegram_bytes]{};
-    size_t master_size = 0;
-    size_t slave_size = 0;
+    TelegramTransaction transaction{};
   };
 
   /**

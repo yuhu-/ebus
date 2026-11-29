@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cinttypes>
 #include <cstdint>
+#include <ebus/priority.hpp>
 #include <ebus/utils.hpp>
 
 #include "app/device_manager.hpp"
@@ -252,7 +253,7 @@ void Reactor::run() {
     if (scheduler_->size() < SchedulerLimits::scan_threshold) {
       auto scan_cmd = device_scanner_->nextCommand();
       if (!scan_cmd.empty() &&
-          scheduler_->enqueue(DeviceLimits::scan_priority, scan_cmd)) {
+          scheduler_->enqueue(ebus::priority::scan, scan_cmd)) {
         activity = true;
       }
     }
@@ -424,7 +425,7 @@ void Reactor::processPublicEvents() {
         // Inquiry of Existence (Service 07h FEh): PB=07, SB=FE, NN=00
         if (ebus::matches(ev.master, ebus::Sequence::inquiryOfExistence(), 1)) {
           if (ev.master[0] != own_address_) {
-            scheduler_->enqueue(detail::DeviceLimits::scan_priority,
+            scheduler_->enqueue(ebus::priority::scan,
                                 ebus::Sequence::signOfLife());
           }
         }

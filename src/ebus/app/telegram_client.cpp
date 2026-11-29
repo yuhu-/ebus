@@ -5,12 +5,14 @@
 
 #include "app/telegram_client.hpp"
 
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
 #include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
+#include <ebus/detail/telegram_request.hpp>
+#include <ebus/detail/telegram_transaction.hpp>
+#include <ebus/priority.hpp>
 #include <ebus/types.hpp>
 #include <ebus/utils.hpp>
 
@@ -20,39 +22,6 @@
 #include "utils/logger.hpp"
 
 namespace ebus::detail {
-
-namespace {
-
-inline bool isHexDigit(char c) {
-  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-         (c >= 'A' && c <= 'F');
-}
-
-inline uint8_t hexVal(char c) {
-  if (c >= '0' && c <= '9') return static_cast<uint8_t>(c - '0');
-  if (c >= 'a' && c <= 'f') return static_cast<uint8_t>(c - 'a' + 10);
-  return static_cast<uint8_t>(c - 'A' + 10);
-}
-
-std::string_view statusToString(bool is_error, ProtocolError protocol_error) {
-  if (!is_error) return "ACK";
-  switch (protocol_error) {
-    case ProtocolError::fsm_timeout:
-    case ProtocolError::total_transfer_timeout:
-      return "timeout";
-    case ProtocolError::arbitration_lost:
-    case ProtocolError::error_active_master:
-    case ProtocolError::error_active_master_ack:
-      return "bus_error";
-    case ProtocolError::error_active_slave:
-    case ProtocolError::error_active_slave_ack:
-      return "NAK";
-    default:
-      return "error";
-  }
-}
-
-}  // namespace
 
 TelegramClient::TelegramClient(uint16_t port, uint32_t session_timeout_ms,
                                ebus::Controller& controller)
@@ -280,31 +249,10 @@ void TelegramClient::ioLoop() {
 void TelegramClient::handleLine(int client_fd, std::string_view line) {
   uint8_t payload[max_line_bytes / 2]{};
   size_t payload_size = 0;
-  if (!parseHexLine(line, payload, sizeof(payload), payload_size)) {
-    sendFailure(client_fd, "invalid_hex");
-    return;
-  }
-  if (payload_size < 4) {
-    sendFailure(client_fd, "telegram_too_short");
-    return;
-  }
-  if (payload[0] == Symbols::syn || payload[0] == Symbols::ext) {
-    sendFailure(client_fd, "invalid_target");
-    return;
-  }
-
-  uint8_t nn = payload[3];
-  if (nn > SequenceLimits::max_data_bytes) {
-    sendFailure(client_fd, "data_too_long");
-    return;
-  }
-  if (payload_size != static_cast<size_t>(4 + nn)) {
-    sendFailure(client_fd, "length_mismatch");
-    return;
-  }
-  if (payload[1] == Symbols::syn || payload[1] == Symbols::ext ||
-      payload[2] == Symbols::syn || payload[2] == Symbols::ext) {
-    sendFailure(client_fd, "invalid_command_byte");
+  const auto request_error =
+      parseTelegramRequestHex(line, payload, sizeof(payload), payload_size);
+  if (request_error != TelegramRequestError::none) {
+    sendFailure(client_fd, toString(request_error));
     return;
   }
 
@@ -313,7 +261,7 @@ void TelegramClient::handleLine(int client_fd, std::string_view line) {
     platform::LockGuard<platform::Mutex> lock(mutex_);
     auto client = clients_.find(client_fd);
     if (client == clients_.end()) return;
-    session_id = controller_.enqueue(detail::DeviceLimits::scan_priority,
+    session_id = controller_.enqueue(ebus::priority::send,
                                      ByteView(payload, payload_size));
     if (session_id != 0) {
       pending_.emplace(
@@ -329,20 +277,8 @@ void TelegramClient::handleLine(int client_fd, std::string_view line) {
 bool TelegramClient::parseHexLine(std::string_view line, uint8_t* payload,
                                   size_t payload_capacity,
                                   size_t& payload_size) {
-  payload_size = 0;
-  if (payload == nullptr) return false;
-
-  for (size_t i = 0; i < line.size();) {
-    while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) ++i;
-    if (i >= line.size()) break;
-    if (!isHexDigit(line[i])) return false;
-    if (i + 1 >= line.size() || !isHexDigit(line[i + 1])) return false;
-    if (payload_size >= payload_capacity) return false;
-    payload[payload_size++] =
-        static_cast<uint8_t>((hexVal(line[i]) << 4) | hexVal(line[i + 1]));
-    i += 2;
-  }
-  return payload_size > 0;
+  return ebus::decodeHex(line, payload, payload_capacity, payload_size,
+                         max_line_bytes) == ebus::HexDecodeResult::success;
 }
 
 bool TelegramClient::sendLine(int client_fd, std::string_view json) {
@@ -387,11 +323,7 @@ void TelegramClient::sendFailure(int client_fd, std::string_view reason) {
       response_size += chunk.size();
     }
   });
-  {
-    auto scope = writer.objectScope();
-    writer.writeField("status", "failed");
-    writer.writeField("error", reason);
-  }
+  writeTelegramFailure(writer, reason);
   writer.flush();
   sendLine(client_fd, std::string_view(response, response_size));
 }
@@ -455,27 +387,9 @@ void TelegramClient::onProtocolInfo(const ebus::ProtocolInfo& info) {
   if (!found) return;
 
   Completion completion{};
-  completion.session_id = info.session_id;
   completion.client_fd = pending.client_fd;
   completion.client_id = pending.client_id;
-  completion.timestamp = info.timestamp;
-  completion.is_error = info.is_error;
-  completion.attempts = info.attempts;
-  completion.telegram_type = info.telegram_type;
-  completion.protocol_error = info.protocol_error;
-  completion.result = info.result;
-  completion.master_size =
-      std::min(info.master_view.size(), sizeof(completion.master));
-  completion.slave_size =
-      std::min(info.slave_view.size(), sizeof(completion.slave));
-  if (completion.master_size > 0) {
-    std::memcpy(completion.master, info.master_view.data(),
-                completion.master_size);
-  }
-  if (completion.slave_size > 0) {
-    std::memcpy(completion.slave, info.slave_view.data(),
-                completion.slave_size);
-  }
+  copyTelegramTransaction(completion.transaction, info);
 
   if (!response_queue_.tryPush(completion)) {
     closeClient(pending.client_fd, pending.client_id);
@@ -493,33 +407,7 @@ void TelegramClient::sendJsonResponse(int client_fd,
       response_size += chunk.size();
     }
   });
-  {
-    auto scope = writer.objectScope();
-    writer.writeField("session_id", completion.session_id);
-    writer.writeField("status", statusToString(completion.is_error,
-                                               completion.protocol_error));
-    writer.writeField("telegram_type",
-                      ebus::toString(completion.telegram_type));
-    writer.writeField("attempts", static_cast<uint32_t>(completion.attempts));
-    if (completion.master_size > 0) {
-      writer.writeFieldHex("master_hex",
-                           ByteView(completion.master, completion.master_size));
-    }
-    if (completion.telegram_type == TelegramType::master_slave &&
-        completion.slave_size > 0) {
-      writer.writeFieldHex("slave_hex",
-                           ByteView(completion.slave, completion.slave_size));
-    }
-    if (completion.is_error) {
-      writer.writeField("protocol_error",
-                        ebus::toString(completion.protocol_error));
-      writer.writeField("result", ebus::toString(completion.result));
-    } else {
-      writer.writeField("protocol_error", nullptr);
-      writer.writeField("result", nullptr);
-    }
-    writer.writeField("timestamp", completion.timestamp);
-  }
+  writeTelegramTransaction(writer, completion.transaction);
   writer.flush();
   sendLine(client_fd, std::string_view(response, response_size));
 }

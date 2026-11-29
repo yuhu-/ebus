@@ -70,6 +70,39 @@ void appendHex(std::string& out, ByteView data) {
   });
 }
 
+HexDecodeResult decodeHex(std::string_view hex, uint8_t* out,
+                          size_t out_capacity, size_t& out_size,
+                          size_t max_input_size) noexcept {
+  out_size = 0;
+  if (hex.size() > max_input_size) return HexDecodeResult::input_too_long;
+  if (out == nullptr) return HexDecodeResult::invalid_hex;
+
+  size_t decoded_size = 0;
+  for (size_t i = 0; i < hex.size();) {
+    while (i < hex.size() && (hex[i] == ' ' || hex[i] == '\t')) ++i;
+    if (i == hex.size()) break;
+    if (i + 1 >= hex.size()) return HexDecodeResult::invalid_hex;
+
+    uint8_t value = 0;
+    const char* first = hex.data() + i;
+    const char* last = first + 2;
+    const auto result = std::from_chars(first, last, value, 16);
+    if (result.ec != std::errc{} || result.ptr != last) {
+      return HexDecodeResult::invalid_hex;
+    }
+    if (decoded_size >= out_capacity) {
+      return HexDecodeResult::output_too_small;
+    }
+
+    out[decoded_size++] = value;
+    i += 2;
+  }
+
+  if (decoded_size == 0) return HexDecodeResult::invalid_hex;
+  out_size = decoded_size;
+  return HexDecodeResult::success;
+}
+
 size_t toBytes(std::string_view hex, uint8_t* out, size_t out_size) {
   if (hex.empty() || out == nullptr || out_size == 0) return 0;
   size_t n = hex.size() / 2;

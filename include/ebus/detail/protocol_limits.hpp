@@ -315,8 +315,6 @@ inline constexpr size_t max_devices = 16;
 inline constexpr size_t max_devices = EBUS_MAX_DEVICES;
 #endif
 
-inline constexpr uint8_t scan_priority = 5;
-
 // Stale phantoms: never-identified entries (scan cross-talk like the 0x09
 // case: observed a few times, ID never answers) expire after this long
 // without any observation. Identified entries never expire. Re-observation
