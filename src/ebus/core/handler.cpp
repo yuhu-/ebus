@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023-2026 Roland Jax
+ * Copyright (C) 2023 Roland Jax
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 

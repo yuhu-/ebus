@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025-2026 Roland Jax, Guido Jansen
+ * Copyright (C) 2025 Roland Jax, Guido Jansen
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 

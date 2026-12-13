@@ -105,4 +105,4 @@ ctest
 For reporting bugs and requesting features, please use the GitHub [Issues](https://github.com/yuhu-/ebus/issues) page.
 
 ---
-*This project is licensed under the GPL-3.0-or-later.*
+*This project is licensed under the [GPL-3.0-or-later](LICENSE).*

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Roland Jax
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Reference client for the eBUS full-telegram TCP interface.
 
 Examples:
