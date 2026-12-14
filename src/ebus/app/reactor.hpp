@@ -67,6 +67,7 @@ class Reactor {
 
   // Configuration
   void setProtocolCallback(ProtocolCallback callback);
+  void setInternalProtocolCallback(ProtocolCallback callback);
   void setTraceCallback(TraceCallback callback);
   void setLogLevel(LogLevel level);
 
@@ -131,6 +132,7 @@ class Reactor {
 
   // User callbacks
   ProtocolCallback user_protocol_callback_;
+  ProtocolCallback internal_protocol_callback_;
   TraceCallback user_trace_callback_;
 
   void run();

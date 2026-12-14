@@ -87,20 +87,17 @@ struct Impl {
   bool isHandlerBusy() const;
   bool isSystemBusy() const;
 
-  void dispatchProtocolInfo(const ProtocolInfo& info) {
-    if (telegram_client_) telegram_client_->onProtocolInfo(info);
-    if (user_protocol_callback_) user_protocol_callback_(info);
-  }
-
   void updateProtocolDispatch() {
     if (!reactor_) return;
-    if (telegram_client_ || user_protocol_callback_) {
-      reactor_->setProtocolCallback(
+    if (telegram_client_) {
+      reactor_->setInternalProtocolCallback(
           detail::Delegate<void(const ProtocolInfo&)>::bind<
-              Impl, &Impl::dispatchProtocolInfo>(this));
+              detail::TelegramClient, &detail::TelegramClient::onProtocolInfo>(
+              telegram_client_.get()));
     } else {
-      reactor_->setProtocolCallback(nullptr);
+      reactor_->setInternalProtocolCallback(nullptr);
     }
+    reactor_->setProtocolCallback(user_protocol_callback_);
   }
 };
 
@@ -282,6 +279,8 @@ void Controller::setSessionTimeout(uint32_t timeout_ms) {
   config_.runtime.network.session_timeout_ms = timeout_ms;
   if (impl_->configured_.load())
     impl_->client_manager_->setSessionTimeout(timeout_ms);
+  if (impl_->telegram_client_)
+    impl_->telegram_client_->setSessionTimeout(timeout_ms);
 }
 
 void Controller::setTransmitTimeout(uint32_t timeout_ms) {
@@ -601,6 +600,13 @@ void Controller::fetchStatus(
       res.threads.push_back(snapshot.bus.syn_thread);
     if (!snapshot.client_manager.thread.name.empty())
       res.threads.push_back(snapshot.client_manager.thread);
+    if (impl_->telegram_client_) {
+      const auto s = impl_->telegram_client_->getThreadStatus();
+      if (!s.name.empty()) {
+        res.threads.push_back(
+            {s.name, s.task_stack_bytes, s.task_stack_free_bytes});
+      }
+    }
 
     if (snapshot.scheduler.queue.capacity > 0)
       res.queues.push_back(snapshot.scheduler.queue);

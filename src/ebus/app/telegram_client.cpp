@@ -5,7 +5,13 @@
 
 #include "app/telegram_client.hpp"
 
+#if !defined(ESP_PLATFORM)
+#include <sys/select.h>
+#endif
+
+#include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <ebus/detail/json_writer.hpp>
@@ -34,10 +40,16 @@ TelegramClient::~TelegramClient() { stop(); }
 bool TelegramClient::start() {
   if (running_.load(std::memory_order_acquire)) return true;
 
+  if (!wakeup_signal_.init()) {
+    EBUS_LOG_ERROR("[TelegramClient] Failed to initialize wakeup signal");
+    return false;
+  }
+
   listen_socket_ = std::make_unique<platform::Socket>(
       platform::Socket::createListenSocket(port_));
   if (!listen_socket_ || !listen_socket_->isValid()) {
     listen_socket_.reset();
+    wakeup_signal_.close();
     EBUS_LOG_ERROR_F("[TelegramClient] Failed to listen on port %u", port_);
     return false;
   }
@@ -45,8 +57,8 @@ bool TelegramClient::start() {
   running_.store(true, std::memory_order_release);
   worker_ = std::make_unique<platform::ServiceThread>(
       "TelegramClient", [this]() { ioLoop(); },
-      OrchestrationLimits::default_stack_size,
-      OrchestrationLimits::default_priority);
+      OrchestrationLimits::telegram_client_stack_size,
+      OrchestrationLimits::telegram_client_priority);
   worker_->start();
 
   EBUS_LOG_INFO_F("[TelegramClient] Listening on port %u", port_);
@@ -54,223 +66,281 @@ bool TelegramClient::start() {
 }
 
 void TelegramClient::stop() {
-  if (!running_.load(std::memory_order_acquire)) {
+  if (!running_.exchange(false, std::memory_order_acq_rel)) {
     return;
   }
 
-  running_.store(false, std::memory_order_release);
+  wakeup_signal_.signal();
   if (worker_) {
     worker_->join();
     worker_.reset();
   }
+  wakeup_signal_.close();
   if (listen_socket_) {
     listen_socket_->close();
     listen_socket_.reset();
   }
 
-  platform::LockGuard<platform::Mutex> lock(mutex_);
-  pending_.clear();
-  for (const auto& entry : clients_) {
-    platform::close(entry.first);
+  ebus::StaticVector<uint32_t, max_pending> cancelled_sessions;
+  {
+    platform::LockGuard<platform::Mutex> lock(mutex_);
+    for (const auto& entry : pending_) {
+      cancelled_sessions.push_back(entry.session_id);
+    }
+    pending_.clear();
+  }
+
+  for (const auto& client : clients_) {
+    platform::close(client.fd);
   }
   clients_.clear();
+
+  for (uint32_t session_id : cancelled_sessions) {
+    controller_.cancel(session_id);
+  }
 }
 
 bool TelegramClient::isRunning() const noexcept {
   return running_.load(std::memory_order_acquire);
 }
 
+void TelegramClient::setSessionTimeout(uint32_t timeout_ms) noexcept {
+  session_timeout_ms_.store(timeout_ms, std::memory_order_relaxed);
+  wakeup_signal_.signal();
+}
+
+platform::ServiceThread::Status TelegramClient::getThreadStatus() const {
+  if (worker_) {
+    return worker_->status();
+  }
+  return platform::ServiceThread::Status{"TelegramClient", -1, -1};
+}
+
 void TelegramClient::ioLoop() {
-  int listen_fd = listen_socket_->getFd();
+  const int listen_fd = listen_socket_->getFd();
+  const int wakeup_fd = wakeup_signal_.getReadFd();
 
   while (running_.load(std::memory_order_acquire)) {
     fd_set readfds;
+    fd_set writefds;
     FD_ZERO(&readfds);
+    FD_ZERO(&writefds);
     FD_SET(listen_fd, &readfds);
     int max_fd = listen_fd;
-
-    {
-      platform::LockGuard<platform::Mutex> lock(mutex_);
-      for (const auto& entry : clients_) {
-        FD_SET(entry.first, &readfds);
-        if (entry.first > max_fd) max_fd = entry.first;
-      }
+    if (wakeup_fd >= 0) {
+      FD_SET(wakeup_fd, &readfds);
+      if (wakeup_fd > max_fd) max_fd = wakeup_fd;
     }
 
+    for (const auto& client : clients_) {
+      FD_SET(client.fd, &readfds);
+      if (client.out_size > 0) FD_SET(client.fd, &writefds);
+      if (client.fd > max_fd) max_fd = client.fd;
+    }
+
+    bool has_pending = false;
+    {
+      platform::LockGuard<platform::Mutex> lock(mutex_);
+      has_pending = !pending_.empty();
+    }
+
+    const uint32_t timeout_cap =
+        has_pending
+            ? std::min<uint32_t>(
+                  200, std::max<uint32_t>(10, session_timeout_ms_.load(
+                                                  std::memory_order_relaxed) /
+                                                  2))
+            : 200;
     timeval tv{};
     tv.tv_sec = 0;
-    tv.tv_usec = 200000;
-    int activity = select(max_fd + 1, &readfds, nullptr, nullptr, &tv);
+    tv.tv_usec = static_cast<long>(timeout_cap) * 1000L;
+
+    const int activity = select(max_fd + 1, &readfds, &writefds, nullptr, &tv);
     if (activity < 0) {
       if (platform::isInterrupted()) continue;
-      EBUS_LOG_ERROR_F("[TelegramClient] select() failed: %s", strerror(errno));
+      EBUS_LOG_ERROR_F("[TelegramClient] select() failed: %s",
+                       std::strerror(errno));
       break;
     }
     if (!running_.load(std::memory_order_acquire)) break;
 
-    if (FD_ISSET(listen_fd, &readfds)) {
-      int client_fd = listen_socket_->accept();
-      if (client_fd >= 0) {
-        platform::LockGuard<platform::Mutex> lock(mutex_);
-        if (clients_.size() < max_clients) {
-          ClientState client_state{};
-          client_state.client_id = next_client_id_++;
-          clients_.emplace(client_fd, client_state);
-        } else {
-          platform::close(client_fd);
-        }
-      }
+    if (wakeup_fd >= 0 && FD_ISSET(wakeup_fd, &readfds)) {
+      wakeup_signal_.drain();
     }
 
     if (activity > 0) {
-      int client_fds[max_clients]{};
-      uint64_t client_ids[max_clients]{};
-      size_t client_count = 0;
-      {
-        platform::LockGuard<platform::Mutex> lock(mutex_);
-        for (const auto& entry : clients_) {
-          if (client_count < max_clients) {
-            client_fds[client_count++] = entry.first;
-            client_ids[client_count - 1] = entry.second.client_id;
-          }
-        }
+      struct ClientRef {
+        int fd = -1;
+        uint64_t client_id = 0;
+      };
+      ebus::StaticVector<ClientRef, max_clients> active_clients;
+      for (const auto& client : clients_) {
+        active_clients.push_back(ClientRef{client.fd, client.client_id});
       }
 
-      for (size_t client_index = 0; client_index < client_count;
-           ++client_index) {
-        int client_fd = client_fds[client_index];
-        uint64_t client_id = client_ids[client_index];
-        if (!FD_ISSET(client_fd, &readfds)) continue;
-        {
-          platform::LockGuard<platform::Mutex> lock(mutex_);
-          auto it = clients_.find(client_fd);
-          if (it == clients_.end() || it->second.client_id != client_id) {
-            continue;
-          }
+      for (const auto& client : active_clients) {
+        if (FD_ISSET(client.fd, &writefds)) {
+          flushClientOutput(client.fd, client.client_id);
         }
-
-        char receive_buffer[256];
-        ssize_t received =
-            platform::recv(client_fd, receive_buffer, sizeof(receive_buffer),
-                           platform::Flags::dont_wait);
-        if (received < 0) {
-          if (platform::isWouldBlock() || platform::isInterrupted()) {
-            continue;
-          }
-          closeClient(client_fd, client_id);
-          continue;
-        }
-        if (received == 0) {
-          closeClient(client_fd, client_id);
-          continue;
-        }
-
-        bool close_socket = false;
-        bool line_overflow = false;
-        for (ssize_t i = 0; i < received; ++i) {
-          char c = receive_buffer[i];
-          char line[max_line_bytes + 1]{};
-          bool has_line = false;
-          {
-            platform::LockGuard<platform::Mutex> lock(mutex_);
-            auto it = clients_.find(client_fd);
-            if (it == clients_.end()) {
-              close_socket = true;
-              break;
-            }
-            ClientState& state = it->second;
-            if (state.line_size > max_line_bytes) {
-              line_overflow = true;
-              break;
-            }
-            if (c == '\n') {
-              size_t line_size = state.line_size;
-              state.line[state.line_size] = '\0';
-              if (line_size > 0 && state.line[line_size - 1] == '\r') {
-                --line_size;
-              }
-              if (line_size > 0) {
-                std::memcpy(line, state.line, line_size);
-                has_line = true;
-              }
-              state.line_size = 0;
-              state.line[0] = '\0';
-            } else {
-              state.line[state.line_size++] = c;
-            }
-          }
-          if (has_line) {
-            handleLine(client_fd, std::string_view(line, std::strlen(line)));
-          }
-        }
-
-        {
-          platform::LockGuard<platform::Mutex> lock(mutex_);
-          auto it = clients_.find(client_fd);
-          if (it != clients_.end() && it->second.line_size > max_line_bytes) {
-            line_overflow = true;
-          }
-        }
-
-        if (line_overflow || close_socket) {
-          if (line_overflow && !close_socket) {
-            sendFailure(client_fd, "line_too_long");
-          }
-          closeClient(client_fd, client_id);
+        if (FD_ISSET(client.fd, &readfds)) {
+          processClientRead(client.fd, client.client_id);
         }
       }
     }
 
-    Completion completion;
-    while (response_queue_.tryPop(completion)) {
-      bool connected = false;
-      {
-        platform::LockGuard<platform::Mutex> lock(mutex_);
-        auto it = clients_.find(completion.client_fd);
-        connected = it != clients_.end() &&
-                    it->second.client_id == completion.client_id;
-      }
-      if (connected) {
-        sendJsonResponse(completion.client_fd, completion);
-      }
-    }
-    uint32_t dropped =
-        dropped_responses_.exchange(0, std::memory_order_relaxed);
-    if (dropped > 0) {
-      EBUS_LOG_ERROR_F(
-          "[TelegramClient] Closed %u client(s) after response queue overflow",
-          static_cast<unsigned>(dropped));
+    if (FD_ISSET(listen_fd, &readfds)) {
+      acceptClient();
     }
 
+    drainResponses();
     cleanupExpiredSessions();
   }
 }
 
-void TelegramClient::handleLine(int client_fd, std::string_view line) {
+void TelegramClient::acceptClient() {
+  const int client_fd = listen_socket_->accept();
+  if (client_fd < 0) return;
+
+  if (clients_.size() < max_clients) {
+    ClientState client_state{};
+    client_state.fd = client_fd;
+    client_state.client_id = next_client_id_++;
+    clients_.push_back(client_state);
+  } else {
+    platform::close(client_fd);
+  }
+}
+
+void TelegramClient::processClientRead(int client_fd, uint64_t client_id) {
+  if (!findClient(client_fd, client_id)) return;
+
+  char receive_buffer[256];
+  const ssize_t received =
+      platform::recv(client_fd, receive_buffer, sizeof(receive_buffer),
+                     platform::Flags::dont_wait);
+  if (received < 0) {
+    if (platform::isWouldBlock() || platform::isInterrupted()) return;
+    closeClient(client_fd, client_id);
+    return;
+  }
+  if (received == 0) {
+    closeClient(client_fd, client_id);
+    return;
+  }
+
+  char line[max_line_bytes + 1]{};
+  bool line_overflow = false;
+
+  for (ssize_t i = 0; i < received; ++i) {
+    ClientState* state = findClient(client_fd, client_id);
+    if (!state) return;
+
+    const char c = receive_buffer[i];
+    if (c == '\n') {
+      size_t len = state->line_size;
+      if (len > 0 && state->line[len - 1] == '\r') {
+        --len;
+      }
+      if (len > max_line_bytes) {
+        line_overflow = true;
+        break;
+      }
+      state->line_size = 0;
+      if (len > 0) {
+        std::memcpy(line, state->line, len);
+        handleLine(client_fd, client_id, std::string_view(line, len));
+      }
+    } else if (state->line_size > max_line_bytes) {
+      line_overflow = true;
+      break;
+    } else {
+      state->line[state->line_size++] = c;
+    }
+  }
+
+  if (!line_overflow) {
+    ClientState* state = findClient(client_fd, client_id);
+    if (state && (state->line_size > max_line_bytes + 1 ||
+                  (state->line_size == max_line_bytes + 1 &&
+                   state->line[max_line_bytes] != '\r'))) {
+      line_overflow = true;
+    }
+  }
+
+  if (line_overflow) {
+    sendFailure(client_fd, client_id, "line_too_long");
+    closeClient(client_fd, client_id);
+  }
+}
+
+void TelegramClient::flushClientOutput(int client_fd, uint64_t client_id) {
+  ClientState* client = findClient(client_fd, client_id);
+  if (!client || client->out_size == 0) return;
+
+  while (client->out_size > 0) {
+    const ssize_t sent =
+        platform::send(client_fd, client->out_buf + client->out_offset,
+                       client->out_size, platform::Flags::dont_wait);
+    if (sent > 0) {
+      client->out_offset += static_cast<size_t>(sent);
+      client->out_size -= static_cast<size_t>(sent);
+      if (client->out_size == 0) client->out_offset = 0;
+      continue;
+    }
+    if (sent < 0 && platform::isInterrupted()) continue;
+    if (sent < 0 && platform::isWouldBlock()) return;
+    closeClient(client_fd, client_id);
+    return;
+  }
+}
+
+void TelegramClient::drainResponses() {
+  Completion completion;
+  while (response_queue_.tryPop(completion)) {
+    sendJsonResponse(completion.client_fd, completion.client_id, completion);
+  }
+
+  const uint32_t dropped =
+      dropped_responses_.exchange(0, std::memory_order_relaxed);
+  if (dropped > 0) {
+    EBUS_LOG_ERROR_F(
+        "[TelegramClient] Dropped %u response(s) after response queue overflow",
+        static_cast<unsigned>(dropped));
+  }
+}
+
+void TelegramClient::handleLine(int client_fd, uint64_t client_id,
+                                std::string_view line) {
   uint8_t payload[max_line_bytes / 2]{};
   size_t payload_size = 0;
   const auto request_error =
       parseTelegramRequestHex(line, payload, sizeof(payload), payload_size);
   if (request_error != TelegramRequestError::none) {
-    sendFailure(client_fd, toString(request_error));
+    sendFailure(client_fd, client_id, toString(request_error));
     return;
   }
+
+  if (!findClient(client_fd, client_id)) return;
 
   uint32_t session_id = 0;
   {
     platform::LockGuard<platform::Mutex> lock(mutex_);
-    auto client = clients_.find(client_fd);
-    if (client == clients_.end()) return;
-    session_id = controller_.enqueue(ebus::priority::send,
-                                     ByteView(payload, payload_size));
-    if (session_id != 0) {
-      pending_.emplace(
-          session_id,
-          PendingRequest{client_fd, client->second.client_id, Clock::now()});
+    size_t client_pending = 0;
+    for (const auto& entry : pending_) {
+      if (entry.client_id == client_id) ++client_pending;
+    }
+
+    if (client_pending < max_pending_per_client && !pending_.full()) {
+      session_id = controller_.enqueue(ebus::priority::send,
+                                       ByteView(payload, payload_size));
+      if (session_id != 0) {
+        pending_.push_back(
+            PendingRequest{session_id, client_fd, client_id, Clock::now()});
+      }
     }
   }
   if (session_id == 0) {
-    sendFailure(client_fd, "queue_full");
+    sendFailure(client_fd, client_id, "queue_full");
   }
 }
 
@@ -281,135 +351,213 @@ bool TelegramClient::parseHexLine(std::string_view line, uint8_t* payload,
                          max_line_bytes) == ebus::HexDecodeResult::success;
 }
 
-bool TelegramClient::sendLine(int client_fd, std::string_view json) {
-  const auto deadline = Clock::now() + std::chrono::seconds(1);
-  auto send_all = [&](const char* data, size_t size) {
-    size_t sent = 0;
-    while (sent < size) {
-      ssize_t result = platform::send(client_fd, data + sent, size - sent,
-                                      platform::Flags::dont_wait);
-      if (result > 0) {
-        sent += static_cast<size_t>(result);
+void TelegramClient::queueOrSend(int client_fd, uint64_t client_id,
+                                 std::string_view data) {
+  ClientState* client = findClient(client_fd, client_id);
+  if (!client) return;
+
+  size_t offset = 0;
+  if (client->out_size == 0) {
+    while (offset < data.size()) {
+      const ssize_t sent =
+          platform::send(client_fd, data.data() + offset, data.size() - offset,
+                         platform::Flags::dont_wait);
+      if (sent > 0) {
+        offset += static_cast<size_t>(sent);
         continue;
       }
-      if (result < 0 && platform::isInterrupted()) continue;
-      if (result < 0 && platform::isWouldBlock() && Clock::now() < deadline) {
-        fd_set writefds;
-        FD_ZERO(&writefds);
-        FD_SET(client_fd, &writefds);
-        timeval timeout{};
-        timeout.tv_usec = 100000;
-        int ready =
-            select(client_fd + 1, nullptr, &writefds, nullptr, &timeout);
-        if (ready > 0 && FD_ISSET(client_fd, &writefds)) continue;
-        if (ready < 0 && platform::isInterrupted()) continue;
-      }
-      return false;
+      if (sent < 0 && platform::isInterrupted()) continue;
+      if (sent < 0 && platform::isWouldBlock()) break;
+      closeClient(client_fd, client_id);
+      return;
     }
-    return true;
-  };
+  }
 
-  if (send_all(json.data(), json.size()) && send_all("\n", 1)) return true;
-  closeClient(client_fd, 0);
-  return false;
+  if (offset < data.size()) {
+    const size_t remaining = data.size() - offset;
+    if (client->out_offset > 0 &&
+        client->out_offset + client->out_size + remaining >
+            sizeof(client->out_buf)) {
+      std::memmove(client->out_buf, client->out_buf + client->out_offset,
+                   client->out_size);
+      client->out_offset = 0;
+    }
+    if (client->out_size + remaining > sizeof(client->out_buf)) {
+      EBUS_LOG_ERROR_F(
+          "[TelegramClient] Closing slow client fd=%d after outbound buffer "
+          "overflow",
+          client_fd);
+      closeClient(client_fd, client_id);
+      return;
+    }
+    std::memcpy(client->out_buf + client->out_offset + client->out_size,
+                data.data() + offset, remaining);
+    client->out_size += remaining;
+  }
 }
 
-void TelegramClient::sendFailure(int client_fd, std::string_view reason) {
+void TelegramClient::sendFailure(int client_fd, uint64_t client_id,
+                                 std::string_view reason) {
   char response[128]{};
   size_t response_size = 0;
+  bool truncated = false;
   ebus::detail::JsonWriter writer([&](std::string_view chunk) {
     if (response_size + chunk.size() < sizeof(response)) {
       std::memcpy(response + response_size, chunk.data(), chunk.size());
       response_size += chunk.size();
+    } else {
+      truncated = true;
     }
   });
   writeTelegramFailure(writer, reason);
   writer.flush();
-  sendLine(client_fd, std::string_view(response, response_size));
+  if (truncated) {
+    EBUS_LOG_ERROR("[TelegramClient] Failure JSON response truncated");
+    return;
+  }
+  response[response_size++] = '\n';
+  queueOrSend(client_fd, client_id, std::string_view(response, response_size));
 }
 
 void TelegramClient::closeClient(int client_fd, uint64_t client_id) {
-  platform::LockGuard<platform::Mutex> lock(mutex_);
-  auto client = clients_.find(client_fd);
-  if (client == clients_.end() ||
-      (client_id != 0 && client->second.client_id != client_id)) {
-    return;
-  }
-  uint64_t active_client_id = client->second.client_id;
-  platform::close(client_fd);
-  clients_.erase(client);
-  for (auto pending = pending_.begin(); pending != pending_.end();) {
-    if (pending->second.client_id == active_client_id) {
-      pending = pending_.erase(pending);
-    } else {
-      ++pending;
+  auto it =
+      std::find_if(clients_.begin(), clients_.end(),
+                   [client_fd, client_id](const ClientState& client) {
+                     return client.fd == client_fd &&
+                            (client_id == 0 || client.client_id == client_id);
+                   });
+  if (it == clients_.end()) return;
+
+  const uint64_t active_client_id = it->client_id;
+  platform::close(it->fd);
+  clients_.erase(it);
+
+  ebus::StaticVector<uint32_t, max_pending> cancelled_sessions;
+  {
+    platform::LockGuard<platform::Mutex> lock(mutex_);
+    for (size_t i = 0; i < pending_.size();) {
+      if (pending_[i].client_id == active_client_id) {
+        cancelled_sessions.push_back(pending_[i].session_id);
+        pending_.erase(pending_.begin() + i);
+      } else {
+        ++i;
+      }
     }
+  }
+
+  for (uint32_t session_id : cancelled_sessions) {
+    controller_.cancel(session_id);
   }
 }
 
 void TelegramClient::cleanupExpiredSessions() {
-  Clock::time_point now = Clock::now();
+  const Clock::time_point now = Clock::now();
+  const auto timeout = std::chrono::milliseconds(
+      session_timeout_ms_.load(std::memory_order_relaxed));
 
-  for (;;) {
-    int expired_fd = -1;
-    uint64_t expired_id = 0;
-    {
-      platform::LockGuard<platform::Mutex> lock(mutex_);
-      for (const auto& entry : pending_) {
-        if (now - entry.second.submitted_at >=
-            std::chrono::milliseconds(session_timeout_ms_)) {
-          expired_fd = entry.second.client_fd;
-          expired_id = entry.second.client_id;
-          break;
+  struct ClientRef {
+    int fd = -1;
+    uint64_t client_id = 0;
+  };
+  ebus::StaticVector<uint32_t, max_pending> cancelled_sessions;
+  ebus::StaticVector<ClientRef, max_clients> expired_clients;
+  ebus::StaticVector<ClientRef, max_clients> clients_to_close;
+
+  {
+    platform::LockGuard<platform::Mutex> lock(mutex_);
+    for (size_t i = 0; i < pending_.size();) {
+      if (now - pending_[i].submitted_at >= timeout) {
+        cancelled_sessions.push_back(pending_[i].session_id);
+        const ClientRef ref{pending_[i].client_fd, pending_[i].client_id};
+        if (std::none_of(expired_clients.begin(), expired_clients.end(),
+                         [&ref](const ClientRef& existing) {
+                           return existing.client_id == ref.client_id;
+                         })) {
+          expired_clients.push_back(ref);
         }
+        pending_.erase(pending_.begin() + i);
+      } else {
+        ++i;
       }
     }
-    if (expired_fd < 0) break;
-    closeClient(expired_fd, expired_id);
+
+    for (const auto& ref : expired_clients) {
+      const bool has_remaining =
+          std::any_of(pending_.begin(), pending_.end(),
+                      [&ref](const PendingRequest& entry) {
+                        return entry.client_id == ref.client_id;
+                      });
+      if (!has_remaining) {
+        clients_to_close.push_back(ref);
+      }
+    }
   }
+
+  for (uint32_t session_id : cancelled_sessions) {
+    controller_.cancel(session_id);
+  }
+  for (const auto& ref : clients_to_close) {
+    closeClient(ref.fd, ref.client_id);
+  }
+}
+
+TelegramClient::ClientState* TelegramClient::findClient(int client_fd,
+                                                        uint64_t client_id) {
+  for (auto& client : clients_) {
+    if (client.fd == client_fd &&
+        (client_id == 0 || client.client_id == client_id)) {
+      return &client;
+    }
+  }
+  return nullptr;
 }
 
 void TelegramClient::onProtocolInfo(const ebus::ProtocolInfo& info) {
   if (!running_.load(std::memory_order_acquire) || info.session_id == 0) return;
 
-  PendingRequest pending{};
-  bool found = false;
   {
     platform::LockGuard<platform::Mutex> lock(mutex_);
-    auto it = pending_.find(info.session_id);
-    if (it != pending_.end()) {
-      pending = it->second;
-      pending_.erase(it);
-      found = true;
+    for (size_t i = 0; i < pending_.size(); ++i) {
+      if (pending_[i].session_id == info.session_id) {
+        Completion completion{};
+        completion.client_fd = pending_[i].client_fd;
+        completion.client_id = pending_[i].client_id;
+        copyTelegramTransaction(completion.transaction, info);
+
+        if (!response_queue_.tryPush(completion)) {
+          dropped_responses_.fetch_add(1, std::memory_order_relaxed);
+        } else {
+          pending_.erase(pending_.begin() + i);
+        }
+        wakeup_signal_.signal();
+        return;
+      }
     }
-  }
-
-  if (!found) return;
-
-  Completion completion{};
-  completion.client_fd = pending.client_fd;
-  completion.client_id = pending.client_id;
-  copyTelegramTransaction(completion.transaction, info);
-
-  if (!response_queue_.tryPush(completion)) {
-    closeClient(pending.client_fd, pending.client_id);
-    dropped_responses_.fetch_add(1, std::memory_order_relaxed);
   }
 }
 
-void TelegramClient::sendJsonResponse(int client_fd,
+void TelegramClient::sendJsonResponse(int client_fd, uint64_t client_id,
                                       const Completion& completion) {
   char response[512]{};
   size_t response_size = 0;
+  bool truncated = false;
   ebus::detail::JsonWriter writer([&](std::string_view chunk) {
     if (response_size + chunk.size() < sizeof(response)) {
       std::memcpy(response + response_size, chunk.data(), chunk.size());
       response_size += chunk.size();
+    } else {
+      truncated = true;
     }
   });
   writeTelegramTransaction(writer, completion.transaction);
   writer.flush();
-  sendLine(client_fd, std::string_view(response, response_size));
+  if (truncated) {
+    EBUS_LOG_ERROR("[TelegramClient] Transaction JSON response truncated");
+    sendFailure(client_fd, client_id, "response_too_large");
+    return;
+  }
+  response[response_size++] = '\n';
+  queueOrSend(client_fd, client_id, std::string_view(response, response_size));
 }
 
 }  // namespace ebus::detail

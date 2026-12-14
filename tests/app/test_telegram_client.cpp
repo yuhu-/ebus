@@ -22,6 +22,8 @@
 #include <vector>
 
 #include "app/telegram_client.hpp"
+#include "ebus/detail/telegram_request.hpp"
+#include "ebus/utils.hpp"
 #include "platform/simulation/bus_simulator.hpp"
 #include "platform/socket.hpp"
 #include "platform/system.hpp"
@@ -512,5 +514,229 @@ TEST_CASE("TelegramClient: expires only the unanswered client session",
 
   close(expired_client);
   close(healthy_client);
+  controller.stop();
+}
+
+TEST_CASE("TelegramClient: rejects CRC-appended frames and NUL-embedded lines",
+          "[app][telegram_client][validation]") {
+  // Direct validateTelegramRequest coverage (F-4, F-5, F-10, F-14)
+  REQUIRE(std::string_view(toString(TelegramRequestError::none)) == "none");
+  REQUIRE(validateTelegramRequest(ebus::ByteView(nullptr, 5)) ==
+          TelegramRequestError::invalid_telegram);
+
+  const uint8_t valid_payload[] = {0xfe, 0x07, 0x04, 0x00};
+  auto framed = ebus::frameMaster(
+      0x10, ebus::ByteView(valid_payload, sizeof(valid_payload)));
+  framed.reduce();
+  const uint8_t crc_for_0x10 = framed[framed.size() - 1];
+  const uint8_t with_crc[] = {0xfe, 0x07, 0x04, 0x00, crc_for_0x10};
+  REQUIRE(validateTelegramRequest(ebus::ByteView(with_crc, sizeof(with_crc))) ==
+          TelegramRequestError::length_mismatch);
+
+  ebus::EbusConfig config;
+  config.runtime.address = 0x10;
+  config.runtime.bus.syn_gen = true;
+  config.runtime.lock_counter = 0;
+  config.runtime.device.scan_on_startup = false;
+  configureTelegramNetwork(config, 4036);
+
+  ebus::Controller controller(config);
+  REQUIRE(controller.start());
+  REQUIRE((waitCondition([&] { return controller.isRunning(); }, 1000)));
+
+  int client_fd = connectClient(4036);
+  REQUIRE(client_fd >= 0);
+
+  // Trailing CRC byte (matching 0x10 CRC) must be rejected as length_mismatch.
+  char crc_hex[16]{};
+  std::snprintf(crc_hex, sizeof(crc_hex), "fe070400%02x\n", crc_for_0x10);
+  REQUIRE(sendAll(client_fd, crc_hex));
+  std::string response;
+  REQUIRE(readLine(client_fd, response, 2000));
+  REQUIRE(response.find("\"error\":\"length_mismatch\"") != std::string::npos);
+
+  // Embedded NUL byte must not truncate line before hex decoding (F-15).
+  const std::string nul_line("fe070400\0garbage\n", 17);
+  REQUIRE(sendAll(client_fd, nul_line));
+  REQUIRE(readLine(client_fd, response, 2000));
+  REQUIRE(response.find("\"error\":\"invalid_hex\"") != std::string::npos);
+
+  // 128-byte payload terminated by CRLF must succeed (F-15).
+  std::string padded_line(120, ' ');
+  padded_line += "fe070400\r\n";
+  REQUIRE(padded_line.size() == 130);
+  REQUIRE(sendAll(client_fd, padded_line));
+  REQUIRE(readLine(client_fd, response, 5000));
+  REQUIRE(response.find("\"status\":\"ACK\"") != std::string::npos);
+
+  close(client_fd);
+  controller.stop();
+}
+
+TEST_CASE("TelegramClient: keeps other pending sessions open on one expiry",
+          "[app][telegram_client][timeout]") {
+  ebus::EbusConfig config;
+  config.runtime.address = 0x00;
+  config.runtime.bus.syn_gen = true;
+  config.runtime.bus.watchdog_timeout_ms = 1200;
+  config.runtime.lock_counter = 0;
+  config.runtime.device.scan_on_startup = false;
+  config.runtime.scheduler.max_attempts = 1;
+  config.runtime.scheduler.fsm_timeout_ms = 1500;
+  config.runtime.scheduler.total_timeout_ms = 2500;
+  configureTelegramNetwork(config, 4136);
+  config.runtime.network.session_timeout_ms = 600;
+
+  ebus::Controller controller(config);
+  auto& vbus = controller.getVirtualBus();
+  // Delay the slave response past the 600ms session timeout so the first
+  // request expires (~600ms) while the bus is occupied (~805ms), then clears
+  // for the second (~885ms < 1100ms expiry).
+  vbus.addSlaveReaction(0x00, "15070400", "020102", 1, 700);
+
+  REQUIRE(controller.start());
+  REQUIRE((waitCondition([&] { return controller.isRunning(); }, 1000)));
+
+  int client_fd = connectClient(4136);
+  REQUIRE(client_fd >= 0);
+
+  REQUIRE(sendAll(client_fd, "15070400\n"));
+  platform::sleepMilli(500);
+  REQUIRE(sendAll(client_fd, "fe070400\n"));
+
+  // The connection must survive expiration of the first session and deliver
+  // the broadcast response for the second session.
+  std::string response;
+  REQUIRE(readLine(client_fd, response, 5000));
+  REQUIRE(response.find("\"status\":\"ACK\"") != std::string::npos);
+  REQUIRE(response.find("\"telegram_type\":\"broadcast\"") !=
+          std::string::npos);
+
+  close(client_fd);
+  controller.stop();
+}
+
+TEST_CASE("TelegramClient: retries succeed without premature error response",
+          "[app][telegram_client][retry]") {
+  ebus::EbusConfig config;
+  config.runtime.address = 0x10;
+  config.runtime.bus.syn_gen = true;
+  config.runtime.lock_counter = 0;
+  config.runtime.device.scan_on_startup = false;
+  config.runtime.scheduler.max_attempts = 3;
+  config.runtime.scheduler.base_backoff_ms = 50;
+  config.runtime.scheduler.fsm_timeout_ms = 1000;
+  config.runtime.scheduler.total_timeout_ms = 5000;
+  configureTelegramNetwork(config, 4236);
+
+  ebus::Controller controller(config);
+  auto& vbus = controller.getVirtualBus();
+  // First attempt fails after 2 NAKs (initial + spec §7.4 repeat); retry
+  // succeeds with slave payload.
+  vbus.addNakReaction(0x10, "15070400", 2);
+  vbus.addSlaveReaction(0x10, "15070400", "020102", 1);
+
+  REQUIRE(controller.start());
+  REQUIRE((waitCondition([&] { return controller.isRunning(); }, 1000)));
+
+  int client_fd = connectClient(4236);
+  REQUIRE(client_fd >= 0);
+  REQUIRE(sendAll(client_fd, "15070400\n"));
+
+  std::string response;
+  REQUIRE(readLine(client_fd, response, 5000));
+  REQUIRE(response.find("\"status\":\"ACK\"") != std::string::npos);
+  REQUIRE(response.find("\"slave_hex\":\"020102\"") != std::string::npos);
+
+  close(client_fd);
+  controller.stop();
+}
+
+TEST_CASE("TelegramClient: delivers error response when LogLevel is none",
+          "[app][telegram_client][logging]") {
+  ebus::EbusConfig config;
+  config.runtime.log_level = ebus::LogLevel::none;
+  config.runtime.address = 0x10;
+  config.runtime.bus.syn_gen = true;
+  config.runtime.lock_counter = 0;
+  config.runtime.device.scan_on_startup = false;
+  config.runtime.scheduler.max_attempts = 1;
+  config.runtime.scheduler.fsm_timeout_ms = 200;
+  config.runtime.scheduler.total_timeout_ms = 1000;
+  configureTelegramNetwork(config, 4336);
+
+  ebus::Controller controller(config);
+  REQUIRE(controller.start());
+  REQUIRE((waitCondition([&] { return controller.isRunning(); }, 1000)));
+
+  int client_fd = connectClient(4336);
+  REQUIRE(client_fd >= 0);
+  REQUIRE(sendAll(client_fd, "15070400\n"));
+
+  std::string response;
+  REQUIRE(readLine(client_fd, response, 5000));
+  REQUIRE(response.find("\"session_id\"") != std::string::npos);
+  REQUIRE(response.find("\"status\":\"bus_error\"") != std::string::npos);
+  REQUIRE(response.find("\"protocol_error\":\"Active master ACK error\"") !=
+          std::string::npos);
+
+  close(client_fd);
+  controller.stop();
+}
+
+TEST_CASE("TelegramClient: runtime timeout update, status, and pending cap",
+          "[app][telegram_client][config]") {
+  ebus::EbusConfig config;
+  config.runtime.address = 0x10;
+  config.runtime.bus.syn_gen = false;
+  config.runtime.lock_counter = 0;
+  config.runtime.device.scan_on_startup = false;
+  config.runtime.scheduler.max_attempts = 1;
+  config.runtime.scheduler.fsm_timeout_ms = 5000;
+  config.runtime.scheduler.total_timeout_ms = 10000;
+  configureTelegramNetwork(config, 4436);
+
+  ebus::Controller controller(config);
+  REQUIRE(controller.start());
+  REQUIRE((waitCondition([&] { return controller.isRunning(); }, 1000)));
+
+  // fetchStatus includes TelegramClient worker thread (F-18).
+  bool has_telegram_thread = false;
+  controller.fetchStatus([&](const ebus::SystemResources& status) {
+    for (const auto& thread : status.threads) {
+      if (std::string_view(thread.name) == "TelegramClient") {
+        has_telegram_thread = true;
+      }
+    }
+  });
+  REQUIRE(has_telegram_thread);
+
+  // Per-client pending cap (4) prevents starving other clients (DC-1).
+  int greedy_client = connectClient(4436);
+  int other_client = connectClient(4436);
+  REQUIRE(greedy_client >= 0);
+  REQUIRE(other_client >= 0);
+
+  for (int i = 0; i < 4; ++i) {
+    REQUIRE(sendAll(greedy_client, "fe070400\n"));
+  }
+  REQUIRE(
+      waitCondition([&] { return schedulerQueueSize(controller) == 4; }, 1000));
+  REQUIRE(sendAll(greedy_client, "fe070400\n"));
+  std::string response;
+  REQUIRE(readLine(greedy_client, response, 2000));
+  REQUIRE(response.find("\"error\":\"queue_full\"") != std::string::npos);
+
+  REQUIRE(sendAll(other_client, "fe070400\n"));
+  REQUIRE(
+      waitCondition([&] { return schedulerQueueSize(controller) == 5; }, 1000));
+
+  // Runtime setSessionTimeout propagates to TelegramClient (F-16).
+  controller.setSessionTimeout(100);
+  REQUIRE(waitForPeerClose(greedy_client, 1500));
+  REQUIRE(waitForPeerClose(other_client, 1500));
+
+  close(greedy_client);
+  close(other_client);
   controller.stop();
 }

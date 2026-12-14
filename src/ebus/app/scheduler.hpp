@@ -88,6 +88,7 @@ class Scheduler {
   Clock::time_point nextDueTime() const;
   size_t size() const;
   size_t capacity() const;
+  bool hasSession(uint32_t session_id) const;
   SchedulerStatus fetchStatus() const;
   void resetPeakMetrics();
   // Global TX circuit-breaker (bus-level, not per command): open while the

@@ -103,6 +103,20 @@ inline constexpr uint8_t client_manager_priority = 12;
 inline constexpr uint8_t client_manager_priority = EBUS_CLIENT_MANAGER_PRIORITY;
 #endif
 
+#ifndef EBUS_TELEGRAM_CLIENT_STACK_SIZE
+inline constexpr size_t telegram_client_stack_size = 4096;
+#else
+inline constexpr size_t telegram_client_stack_size =
+    EBUS_TELEGRAM_CLIENT_STACK_SIZE;
+#endif
+
+#ifndef EBUS_TELEGRAM_CLIENT_PRIORITY
+inline constexpr uint8_t telegram_client_priority = default_priority;
+#else
+inline constexpr uint8_t telegram_client_priority =
+    EBUS_TELEGRAM_CLIENT_PRIORITY;
+#endif
+
 // ESP Service Threads
 inline constexpr uint32_t termination_timeout_ms = 2000;
 }  // namespace OrchestrationLimits

@@ -76,6 +76,10 @@ void Reactor::setProtocolCallback(ProtocolCallback callback) {
   user_protocol_callback_ = std::move(callback);
 }
 
+void Reactor::setInternalProtocolCallback(ProtocolCallback callback) {
+  internal_protocol_callback_ = std::move(callback);
+}
+
 void Reactor::setTraceCallback(TraceCallback callback) {
   user_trace_callback_ = std::move(callback);
 }
@@ -403,6 +407,7 @@ void Reactor::processUserRequest() {
 
 void Reactor::processPublicEvents() {
   ProtocolCallback user_callback = user_protocol_callback_;
+  ProtocolCallback internal_callback = internal_protocol_callback_;
 
   ProtocolEvent ev;
   while (protocol_queue_.tryPop(ev)) {
@@ -457,34 +462,40 @@ void Reactor::processPublicEvents() {
       }
     }
 
-    if (user_callback) {
-      // Only deliver telegram and error events to user callback.
-      // Won/lost are internal arbitration results.
-      if (ev.type == ProtocolEvent::Type::telegram ||
-          ev.type == ProtocolEvent::Type::error) {
-        ProtocolInfo info;
-        info.is_error = (ev.type == ProtocolEvent::Type::error);
-        info.session_id = ev.session_id;
-        info.poll_id = ev.poll_id;
-        info.attempts = ev.attempts;
-        info.handler_state = ev.handler_state;
-        info.request_state = ev.request_state;
-        info.master_view = {ev.master.data(), ev.master.size()};
-        info.slave_view = {ev.slave.data(), ev.slave.size()};
+    if ((internal_callback || user_callback) &&
+        (ev.type == ProtocolEvent::Type::telegram ||
+         ev.type == ProtocolEvent::Type::error)) {
+      ProtocolInfo info;
+      info.is_error = (ev.type == ProtocolEvent::Type::error);
+      info.session_id = ev.session_id;
+      info.poll_id = ev.poll_id;
+      info.attempts = ev.attempts;
+      info.handler_state = ev.handler_state;
+      info.request_state = ev.request_state;
+      info.master_view = {ev.master.data(), ev.master.size()};
+      info.slave_view = {ev.slave.data(), ev.slave.size()};
 
-        if (info.is_error) {
-          info.level = ev.level;
-          info.timestamp = ev.timestamp;
-          info.protocol_error = ev.protocol_error;
-          info.result = ev.result;
-          info.sequence_state = ev.sequence_state;
-          if (!detail::Logger::getInstance().isEnabled(info.level)) continue;
-        } else {
-          info.timestamp = ev.timestamp;
-          info.message_type = ev.message_type;
-          info.telegram_type = ev.telegram_type;
-        }
+      if (info.is_error) {
+        info.level = ev.level;
+        info.timestamp = ev.timestamp;
+        info.protocol_error = ev.protocol_error;
+        info.result = ev.result;
+        info.sequence_state = ev.sequence_state;
+      } else {
+        info.timestamp = ev.timestamp;
+        info.message_type = ev.message_type;
+        info.telegram_type = ev.telegram_type;
+      }
 
+      if (internal_callback && ev.session_id != 0 &&
+          (!info.is_error || !scheduler_ ||
+           !scheduler_->hasSession(ev.session_id))) {
+        internal_callback(info);
+      }
+
+      if (user_callback &&
+          (!info.is_error ||
+           detail::Logger::getInstance().isEnabled(info.level))) {
         user_callback(info);
       }
     }

@@ -31,16 +31,19 @@ TelegramRequestError parseTelegramRequestHex(std::string_view hex,
 }
 
 TelegramRequestError validateTelegramRequest(ByteView payload) noexcept {
+  if (payload.data() == nullptr && payload.size() > 0) {
+    return TelegramRequestError::invalid_telegram;
+  }
   if (payload.size() < 4) return TelegramRequestError::telegram_too_short;
-  if (payload.data() == nullptr) return TelegramRequestError::invalid_telegram;
 
-  if (payload.size() > SequenceLimits::default_capacity) {
-    return payload[3] > SequenceLimits::max_data_bytes
-               ? TelegramRequestError::data_too_long
-               : TelegramRequestError::length_mismatch;
+  if (payload[3] > SequenceLimits::max_data_bytes) {
+    return TelegramRequestError::data_too_long;
+  }
+  if (payload.size() != 4 + static_cast<size_t>(payload[3])) {
+    return TelegramRequestError::length_mismatch;
   }
 
-  TelegramImpl<SequenceLimits::default_capacity + 1> telegram;
+  TelegramImpl<SequenceLimits::model_capacity> telegram;
   // The request omits the source address; use a valid address only for parsing.
   telegram.createMaster(0x10, payload);
 
@@ -66,7 +69,7 @@ TelegramRequestError validateTelegramRequest(ByteView payload) noexcept {
 const char* toString(TelegramRequestError error) noexcept {
   switch (error) {
     case TelegramRequestError::none:
-      return "";
+      return "none";
     case TelegramRequestError::invalid_hex:
       return "invalid_hex";
     case TelegramRequestError::line_too_long:

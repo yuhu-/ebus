@@ -491,6 +491,15 @@ size_t Scheduler::size() const {
 
 size_t Scheduler::capacity() const { return SchedulerLimits::max_items; }
 
+bool Scheduler::hasSession(uint32_t session_id) const {
+  if (session_id == 0) return false;
+  platform::LockGuard<platform::Mutex> lock(data_mutex_);
+  if (active_item_ && active_item_->session_id == session_id) return true;
+  return std::any_of(
+      scheduled_items_.begin(), scheduled_items_.end(),
+      [session_id](const Item& item) { return item.session_id == session_id; });
+}
+
 SchedulerStatus Scheduler::fetchStatus() const {
   return SchedulerStatus{
       QueueStatus("scheduler", size(), capacity(), max_queue_size_)};
