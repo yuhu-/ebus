@@ -37,7 +37,7 @@ Comments follow the reader, and the rule is deletion-tested: if removing a comme
 1.  **Public headers (`include/ebus/*`) get contract comments.** Readers cannot see the implementation, so state what the code cannot show: units, ownership, defaults, failure modes. `/** */` brief-first.
 2.  **Internals (`src/ebus/*`) get why-comments only.** The implementation is right there — comment only what it cannot show: spec anchors (`§5.4`), physics (wire-AND withdrawal), timing math (why 500 ms, why 44 ms), accepted-by-design trade-offs, and what a counter actually proves. `//`, at the site, not the header.
 3.  **Normalize touched files, never reformat the world.** New code follows this rule; old styles converge file by file as code is touched. Grand uniformity passes lose to accretion — the rule has to be cheap to follow at write time.
-4.  **License headers carry the creation year only.** Every source file (`.cpp`/`.hpp`/`.py`) opens with `Copyright (C) <year> Roland Jax` — co-authors appended — and `SPDX-License-Identifier: GPL-3.0-or-later`; block comment in C++, `#` lines in Python. The year is the file's creation year, written once and never revised: no ranges, no annual bumps, no edit-year churn. Git history is the chronology; the `LICENSE` preamble's project range is the sole exception.
+4.  **License headers carry the creation year only.** Every source file (`.cpp`/`.hpp`/`.py`) opens with `Copyright (C) <year> Roland Jax` — co-authors appended — and `SPDX-License-Identifier: GPL-3.0-or-later`; block comment in C++, `#` lines in Python. The year is the file's creation year, written once and never revised: no ranges, no annual bumps, no edit-year churn. Git history is the chronology.
 
 ### Constructor Parameter Ordering
 When designing constructors for orchestration and core classes, follow this parameter order:
@@ -168,6 +168,3 @@ ctest
 2.  **Naming**: Ensure all new files follow the `snake_case` naming rule.
 3.  **Headers**: Ensure every new file starts with the standard project license header.
 4.  **Pull Requests**: Submit your changes via a Pull Request. Ensure that all tests pass before submission.
-
----
-*This project is licensed under the GPL-3.0-or-later.*
