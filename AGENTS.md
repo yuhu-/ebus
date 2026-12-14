@@ -28,3 +28,7 @@ runs the same sequence. Requires CMake ≥3.16. Embedding consumers set
   requires changing them.
 - Keep library changes within this repository and run the relevant tests after
   modifying code.
+
+
+---
+*This project is licensed under the GPL-3.0-or-later.*
