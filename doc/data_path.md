@@ -76,3 +76,7 @@ TCP peer (:3336) <-> TelegramClient -> Controller::enqueue() -> Scheduler
       ^                                                        |
       +----- JSON result <-- session-correlated callback <-----+
 ```
+
+
+---
+*This project is licensed under the GPL-3.0-or-later.*

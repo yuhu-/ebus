@@ -166,5 +166,9 @@ ctest
 
 1.  **Small Commits**: Keep your commits atomic and focused on a single change.
 2.  **Naming**: Ensure all new files follow the `snake_case` naming rule.
-3.  **Headers**: Ensure every new file starts with the standard project license header.
+3.  **Headers**: Ensure every new file starts with the standard project license header. Every public Markdown/documentation file must end with the standard project license footer (`*This project is licensed under the GPL-3.0-or-later.*`).
 4.  **Pull Requests**: Submit your changes via a Pull Request. Ensure that all tests pass before submission.
+
+
+---
+*This project is licensed under the GPL-3.0-or-later.*
