@@ -33,6 +33,38 @@ TEST_CASE("ReadOnlyClient: capability checks", "[app][client][readonly]") {
   close(sv[1]);
 }
 
+TEST_CASE("RegularClient forwards slave data and mismatched echoes",
+          "[app][client][regular]") {
+  int sv[2];
+  REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+  Request req;
+  RegularClient client(std::make_unique<platform::Socket>(sv[0]), &req,
+                       ebus::RuntimeConfig{}.network.outbound_buffer_size);
+  const uint8_t sent = 0xd1;
+  client.handleIncomingStream(&sent, 1);
+  uint8_t popped = 0;
+  REQUIRE(client.popPendingIncomingData(popped));
+  REQUIRE(popped == sent);
+
+  auto observe = [&](uint8_t byte, bool waiting) {
+    return client.onBusByte({byte, ebus::HandlerState::passive_receive_master,
+                             ebus::RequestState::observe,
+                             ebus::RequestResult::observe_data, 0,
+                             ebus::Clock::now()}, waiting);
+  };
+  CHECK(observe(sent, true) == BridgeAction::bypass_wait);
+  CHECK(observe(0x00, false) == BridgeAction::keep_active);
+  CHECK(observe(0x0a, false) == BridgeAction::keep_active);
+  CHECK(observe(sent, false) == BridgeAction::keep_active);
+  CHECK(observe(0x55, true) == BridgeAction::stop_session);
+  REQUIRE(client.flushOutgoingData());
+  uint8_t received[5]{};
+  REQUIRE(recv(sv[1], received, sizeof(received), MSG_WAITALL) == sizeof(received));
+  CHECK(std::vector<uint8_t>(received, received + 5) ==
+        std::vector<uint8_t>{0xd1, 0x00, 0x0a, 0xd1, 0x55});
+  close(sv[1]);
+}
+
 TEST_CASE("EnhancedClient: Protocol basics", "[app][client][enhanced]") {
   int sv[2];
   REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
@@ -107,7 +139,8 @@ TEST_CASE("EnhancedClient: Encoded responses mapping",
   req.run(ebus::Symbols::syn);
   client.onBusByte({ebus::Symbols::syn,
                     ebus::HandlerState::passive_receive_master, req.getState(),
-                    req.getResult(), req.getLockCounter(), ebus::Clock::now()});
+                    req.getResult(), req.getLockCounter(), ebus::Clock::now()},
+                   false);
 
   {
     REQUIRE(client.flushOutgoingData());
@@ -122,7 +155,7 @@ TEST_CASE("EnhancedClient: Encoded responses mapping",
 
   client.onBusByte({0x33, ebus::HandlerState::passive_receive_master,
                     req.getState(), req.getResult(), req.getLockCounter(),
-                    ebus::Clock::now()});
+                    ebus::Clock::now()}, false);
 
   {
     REQUIRE(client.flushOutgoingData());
@@ -137,7 +170,7 @@ TEST_CASE("EnhancedClient: Encoded responses mapping",
   req.run(0x15);  // Move FSM to observeData
   client.onBusByte({0x15, ebus::HandlerState::passive_receive_master,
                     req.getState(), req.getResult(), req.getLockCounter(),
-                    ebus::Clock::now()});
+                    ebus::Clock::now()}, false);
 
   {
     REQUIRE(client.flushOutgoingData());
@@ -151,7 +184,7 @@ TEST_CASE("EnhancedClient: Encoded responses mapping",
   req.run(0xaa);  // Move FSM to observeSyn
   client.onBusByte({0xaa, ebus::HandlerState::passive_receive_master,
                     req.getState(), req.getResult(), req.getLockCounter(),
-                    ebus::Clock::now()});
+                    ebus::Clock::now()}, false);
 
   {
     REQUIRE(client.flushOutgoingData());

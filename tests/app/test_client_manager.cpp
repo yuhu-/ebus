@@ -125,6 +125,63 @@ TEST_CASE("ClientManager Orchestration (Regular + ReadOnly)") {
   bus.stop();
 }
 
+TEST_CASE("ClientManager regular client receives slave ACK and response",
+          "[app][client][regular]") {
+  Request request;
+  request.setLockCounter(3);
+  request.reset();
+  ebus::BusConfig config;
+  ebus::RuntimeConfig runtime{};
+  runtime.address = 0x01;
+  BusMonitor bus_monitor;
+  platform::Bus bus(config, runtime, &request, &bus_monitor);
+  Handler handler(runtime.address, &bus, &request, &bus_monitor);
+  BusHandler bus_handler(&request, &handler);
+  bus.addBusEventListener(Delegate<void(const BusEvent&)>::bind<
+                          BusHandler, &BusHandler::onBusEvent>(&bus_handler));
+  ClientManager manager(&bus, &bus_handler, &request, &bus_monitor);
+  manager.setSessionTimeout(10000);
+  manager.setTransmitTimeout(10000);
+
+  int sv[2];
+  REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+  REQUIRE(manager.addClient(std::make_unique<platform::Socket>(sv[0]),
+                            ebus::ClientType::regular));
+  bus.start();
+  manager.start();
+
+  bus.writeByte(ebus::Symbols::syn);
+  const uint8_t command[] = {0x31, 0xd1};
+  REQUIRE(send(sv[1], command, sizeof(command), 0) == sizeof(command));
+  bus.writeByte(ebus::Symbols::syn);
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(waitFor([&] { return request.busRequestPending(); }));
+  bus.writeByte(ebus::Symbols::syn);
+
+  uint8_t received[5]{};
+  REQUIRE(readFromSocket(sv[1], received, sizeof(received)));
+  CHECK(std::vector<uint8_t>(received, received + 5) ==
+        std::vector<uint8_t>{0xaa, 0xaa, 0xaa, 0x31, 0xd1});
+
+  platform::VirtualLine::get().write(0x00);
+  platform::VirtualLine::get().write(0x0a);
+  uint8_t response[2]{};
+  REQUIRE(readFromSocket(sv[1], response, sizeof(response)));
+  CHECK(response[0] == 0x00);
+  CHECK(response[1] == 0x0a);
+  CHECK(manager.isSessionActive());
+
+  const uint8_t ack = 0x00;
+  REQUIRE(send(sv[1], &ack, 1, 0) == 1);
+  uint8_t echo = 0xff;
+  REQUIRE(readFromSocket(sv[1], &echo, 1));
+  CHECK(echo == ack);
+
+  manager.stop();
+  bus.stop();
+  close(sv[1]);
+}
+
 TEST_CASE("ClientManager Enhanced Active Sending") {
   Request request;
   request.setLockCounter(3);

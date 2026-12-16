@@ -103,7 +103,7 @@ bool ReadOnlyClient::popPendingIncomingData(uint8_t& out) {
   return false;  // Never called for read-only clients
 }
 
-BridgeAction ReadOnlyClient::onBusByte(const BusEventInfo&) {
+BridgeAction ReadOnlyClient::onBusByte(const BusEventInfo&, bool) {
   if (!isConnected()) return BridgeAction::stop_session;
   // This should never happen, because ReadOnlyClient is never allowed to write
   return BridgeAction::stop_session;
@@ -185,7 +185,8 @@ void RegularClient::discardPeekedByte() {
   peeked_valid_ = false;
 }
 
-BridgeAction RegularClient::onBusByte(const BusEventInfo& info) {
+BridgeAction RegularClient::onBusByte(const BusEventInfo& info,
+                                      bool waiting_for_echo) {
   if (!isConnected()) return BridgeAction::stop_session;
 
   // // ONE-SHOT SYN filter: Hide first SYN after requestBus() (spec: 5.1, 6.1)
@@ -213,12 +214,13 @@ BridgeAction RegularClient::onBusByte(const BusEventInfo& info) {
       // Fatal arbitration failure
       return BridgeAction::stop_session;
 
-    case RequestResult::observe_data:
-      // Echo verification: if we are active, the next data byte must match
-      if (info.byte != last_sent_byte_) return BridgeAction::stop_session;
+    case RequestResult::observe_data: {
+      const bool match = info.byte == last_sent_byte_;
       lock.unlock();  // Release lock before calling enqueueOutgoingData
       enqueueOutgoingData(ByteView(&info.byte, 1));
-      return BridgeAction::bypass_wait;
+      if (!waiting_for_echo) return BridgeAction::keep_active;
+      return match ? BridgeAction::bypass_wait : BridgeAction::stop_session;
+    }
 
     default:
       // Sniffing heartbeats (SYN) or transparent traffic
@@ -400,7 +402,7 @@ void EnhancedClient::discardPeekedByte() {
   peeked_valid_ = false;
 }
 
-BridgeAction EnhancedClient::onBusByte(const BusEventInfo& info) {
+BridgeAction EnhancedClient::onBusByte(const BusEventInfo& info, bool) {
   if (!isConnected()) return BridgeAction::stop_session;
 
   // // ONE-SHOT SYN filter: Hide first SYN after requestBus() (spec: 5.1, 6.1)

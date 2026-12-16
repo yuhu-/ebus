@@ -67,7 +67,8 @@ class AbstractClient {
   virtual void discardPeekedByte() = 0;
 
   // Logic to determine if the client wants to continue sending after a byte
-  virtual BridgeAction onBusByte(const BusEventInfo& info) = 0;
+  virtual BridgeAction onBusByte(const BusEventInfo& info,
+                                 bool waiting_for_echo) = 0;
   virtual void enqueueOutgoingData(ByteView data) = 0;
   bool hasPendingOutgoingData() const { return count_ > 0; }
   bool flushOutgoingData();
@@ -113,7 +114,8 @@ class ReadOnlyClient : public AbstractClient {
   }
   void discardPeekedByte() override {}
 
-  BridgeAction onBusByte(const BusEventInfo& info) override;
+  BridgeAction onBusByte(const BusEventInfo& info,
+                         bool waiting_for_echo) override;
   void enqueueOutgoingData(ByteView data) override;
 
   // Status/Telemetry
@@ -137,7 +139,8 @@ class RegularClient : public AbstractClient {
   bool peekPendingIncomingData(uint8_t& out) override;
   void discardPeekedByte() override;
 
-  BridgeAction onBusByte(const BusEventInfo& info) override;
+  BridgeAction onBusByte(const BusEventInfo& info,
+                         bool waiting_for_echo) override;
   void enqueueOutgoingData(ByteView data) override;
 
   // Status/Telemetry
@@ -170,7 +173,8 @@ class EnhancedClient : public AbstractClient {
   bool peekPendingIncomingData(uint8_t& out) override;
   void discardPeekedByte() override;
 
-  BridgeAction onBusByte(const BusEventInfo& info) override;
+  BridgeAction onBusByte(const BusEventInfo& info,
+                         bool waiting_for_echo) override;
   void enqueueOutgoingData(ByteView data) override;
 
   // Status/Telemetry

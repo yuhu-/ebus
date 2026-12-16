@@ -409,11 +409,13 @@ void ClientManager::processBusEventInfo(const BusEventInfo& info) {
                      ClientManagerLimits::max_clients * 3>
       all_clients;
   std::shared_ptr<AbstractClient> active_sender;
+  bool waiting_for_echo = false;
 
   {
     platform::LockGuard<platform::Mutex> lock(mutex_);
     if (!running_.load(std::memory_order_acquire)) return;
     active_sender = current_active_sender_;
+    waiting_for_echo = session_state_ == SessionState::response;
     bool has_active_session = (session_state_ != SessionState::idle);
 
     // Snapshot all connected clients
@@ -433,7 +435,7 @@ void ClientManager::processBusEventInfo(const BusEventInfo& info) {
   // Handle active sender's onBusByte and session state transitions
   if (active_sender && active_sender->isConnected()) {
     BridgeAction action = BridgeAction::keep_active;
-    action = active_sender->onBusByte(info);
+    action = active_sender->onBusByte(info, waiting_for_echo);
 
     if (action != BridgeAction::keep_active) {
       if (action == BridgeAction::stop_session) {
