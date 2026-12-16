@@ -174,6 +174,10 @@ inline constexpr uint32_t arm_margin_us = 15;
 // Falling-edge pattern tolerance around the 0xAA edge spacings (Spec 9.2).
 inline constexpr uint32_t edge_tolerance_us = 100;
 
+// Leave time for the remainder of the preceding UART byte and TX launch
+// before the earliest 35 ms AUTO-SYN horizon.
+inline constexpr int64_t continuation_max_edge_age_us = 30000;
+
 inline constexpr uint16_t window_min_us =
     static_cast<uint16_t>(t_z_min_us + guard_us);
 inline constexpr uint16_t window_max_us =

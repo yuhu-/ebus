@@ -18,6 +18,10 @@
 
 namespace ebus::detail::syn {
 
+[[gnu::always_inline]] inline bool continuationFresh(int64_t age_us) {
+  return age_us >= 0 && age_us <= BusLimits::continuation_max_edge_age_us;
+}
+
 struct Stamp {
   uint64_t start_us = 0;
   uint32_t generation = 0;

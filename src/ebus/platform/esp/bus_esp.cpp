@@ -207,7 +207,7 @@ void BusEsp::writeByte(const uint8_t byte) {
       uxQueueMessagesWaiting(uart_event_queue_) == 0 &&
       uart_ll_get_rxfifo_len(hw) == 0 &&
       uart_ll_get_txfifo_len(hw) == UART_LL_FIFO_DEF_LEN &&
-      esp_timer_get_time() - last_activity_micros_ <= 6000) {
+      syn::continuationFresh(esp_timer_get_time() - last_activity_micros_)) {
     // RX may report an echo halfway through the previous stop bit. Allow
     // one verified successor in the empty FIFO; hardware finishes the stop
     // bit before launching it. Arbitration, in contrast, requires TX idle.
@@ -588,8 +588,10 @@ void BusEsp::ebusUartEventRunner() {
           } else {
             portENTER_CRITICAL(&timer_mux_);
             qq_timer_armed_ = false;
+            const bool request_fired = bus_request_flag_;
             portEXIT_CRITICAL(&timer_mux_);
-            request_->withdrawBusRequest();
+            // A fired request must keep its owner until its echo is handled.
+            if (!request_fired) request_->withdrawBusRequest();
           }
 
           CriticalSection r_lock{&listener_mux_};

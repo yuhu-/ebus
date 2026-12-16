@@ -51,6 +51,15 @@ constexpr int64_t delivery_age_us = 4000;  // inside [3900, t_z_max - guard]
 
 }  // namespace
 
+TEST_CASE("Continuation transmit freshness has a bounded edge age",
+          "[core][syn_timing]") {
+  CHECK_FALSE(syn::continuationFresh(-1));
+  CHECK(syn::continuationFresh(0));
+  CHECK(syn::continuationFresh(11723));
+  CHECK(syn::continuationFresh(BusLimits::continuation_max_edge_age_us));
+  CHECK_FALSE(syn::continuationFresh(BusLimits::continuation_max_edge_age_us + 1));
+}
+
 TEST_CASE("SYN edges: 0xAA has falling edges at 0, 3, 5 and 7 bit times",
           "[core][syn_timing]") {
   const auto edges = fallingEdges(0xaa, 0);
