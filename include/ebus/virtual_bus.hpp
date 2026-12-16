@@ -15,7 +15,7 @@
 
 namespace ebus::detail {
 class BusSimulator;
-} // namespace ebus::detail
+}  // namespace ebus::detail
 
 namespace ebus::detail::platform {
 class BusSimulation;

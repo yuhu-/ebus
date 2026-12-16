@@ -6,8 +6,8 @@
 #include <catch2/catch_all.hpp>
 #include <ebus/utils.hpp>
 
-#include "core/request.hpp"
 #include "core/bus_monitor.hpp"
+#include "core/request.hpp"
 
 using namespace ebus::detail;
 
