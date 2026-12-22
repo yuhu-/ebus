@@ -32,24 +32,14 @@ The library includes a high-performance telemetry system accessible via `Control
 
 The library supports several build-time features that can be enabled or disabled via CMake options:
 
-*   **EBUS_SIMULATION** (Default: OFF): Enables the virtual bus simulation infrastructure. This includes the `ebus::VirtualBus` API and allows running the library without physical hardware using an in-memory "Virtual Line". Transmission timing is simulated at the byte level to provide realistic protocol backpressure.
+*   **EBUS_SIMULATION** (Default: OFF): Enables the virtual bus simulation infrastructure. This includes the `ebus::VirtualBus` API and allows running the library without physical hardware using an in-memory "Virtual Line". Transmission timing is simulated at the byte level to provide realistic protocol backpressure. Enable it with `-DEBUS_SIMULATION=ON` (the Quick Start below uses it).
 
-To enable simulation mode:
-```bash
-cmake -DEBUS_SIMULATION=ON ..
-```
-
-*   **EBUS_MINIMAL_DIAGNOSTICS** (Default: OFF): Disables the storage of historical FSM transitions and bus utilization data. This significantly reduces RAM usage, especially beneficial for resource-constrained targets like the ESP32-C3, by removing `CircularBuffer` instances from `BusMonitor`.
+*   **EBUS_MINIMAL_DIAGNOSTICS** (Default: OFF): Disables the storage of historical FSM transitions and bus utilization data. This significantly reduces RAM usage, especially beneficial for resource-constrained targets like the ESP32-C3, by removing `CircularBuffer` instances from `BusMonitor`. Enable it with `-DEBUS_MINIMAL_DIAGNOSTICS=ON`.
 
 *   **EBUS_BUILD_TOOLS** (Default: ON): Builds host utilities (`ebusread`,
-`playground`, `ebusproxy`). Embedding consumers set `OFF`.
+`ebusproxy`). Embedding consumers set `OFF`.
 
 *   **CMake ≥3.16** required.
-
-To enable minimal diagnostics:
-```bash
-cmake -DEBUS_MINIMAL_DIAGNOSTICS=ON ..
-```
 
 ### Key Features
 *   **Data Decoding**: Native support for 30+ eBUS data types including BCD, fixed-point (DATA2B/C), and float.
@@ -74,14 +64,14 @@ replies with one newline-delimited JSON result per request and supports
 multiple requests on a connection. This request/response interface is separate
 from the byte-stream bridge ports managed by `ClientManager`.
 
-The standard-library reference client in `tools/telegram_client.py` can submit
-one or more requests:
-
-```bash
-python3 tools/telegram_client.py --host esp-ebus.local "15 07 04 00"
-```
+The standard-library reference client in `tools/telegram_client.py` submits
+these requests (usage example under Tools).
 
 ### Tools
+
+**ebusproxy**: The primary development tool used by external clients, supporting both hardware device interaction and virtual bus simulation modes.
+
+The library's two TCP interfaces each have a small standard-library Python client:
 
 **bridge_client.py**: A wire-level transaction client for the byte-bridge ports (3333 regular / 3335 enhanced). Submits any `ZZ PB SB NN [Data]` telegram — the device scan by default; reads and writes are just other byte sequences — and verifies arbitration, echo, byte stuffing, slave ACK and response CRC. It runs against a real adapter, the simulation firmware, or `ebusproxy` in virtual-bus mode; the `scan-smoke` CI job exercises that path on both ports, under repeat stress, and across the full-telegram interface.
 
@@ -90,23 +80,22 @@ python3 tools/bridge_client.py localhost 3335 --repeat 20 --expect b545485030300
 python3 tools/bridge_client.py localhost 3333 --hex "08 b5 09 01 24" --source 30 --json
 ```
 
+**telegram_client.py**: A small TCP client for the full-telegram interface (3336). It prints each transaction result as formatted JSON.
+
+```bash
+python3 tools/telegram_client.py --host esp-ebus.local "15 07 04 00"
+```
+
 **ebusread**: A diagnostic tool that interprets incoming streams as eBUS telegrams. Supports files, devices, pipes, and TCP sockets.
-
-**ebusproxy**: The primary development tool used by external clients, supporting both hardware device interaction and virtual bus simulation modes.
-
-**playground**: A developer sandbox for testing library features and protocol edge cases.
-
-**telegram_client.py**: A small TCP client for the full-telegram interface. It prints each transaction result as formatted JSON.
 
 ### Quick Start
 
-To build the library and run the modern unit tests (Catch2):
+To build the library and run the unit tests (Catch2 and the Python tool tests):
 
 ```bash
-mkdir build && cd build
-cmake -DEBUS_SIMULATION=ON ..
-make
-ctest
+cmake -S . -B build -DEBUS_SIMULATION=ON
+cmake --build build
+ctest --test-dir build
 ```
 
 For reporting bugs and requesting features, please use the GitHub [Issues](https://github.com/yuhu-/ebus/issues) page.

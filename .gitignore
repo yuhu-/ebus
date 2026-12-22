@@ -4,4 +4,4 @@
 /doc/private
 launch.json
 tasks.json
-
+__pycache__/

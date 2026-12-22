@@ -105,7 +105,7 @@ endif()
 
 add_subdirectory(src/ebus)
 
-# Host utilities (ebusread, playground, ebusproxy). Standalone builds want
+# Host utilities (ebusread, ebusproxy). Standalone builds want
 # them; embedding consumers (e.g. firmware test builds) set
 # EBUS_BUILD_TOOLS=OFF.
 option(EBUS_BUILD_TOOLS "Build host utilities" ON)
