@@ -42,6 +42,8 @@ jobs:
         run: python3 tools/bridge_client.py localhost 3335 --expect b5454850303004167201
       - name: Stress 20 scans over the enhanced port
         run: python3 tools/bridge_client.py localhost 3335 --repeat 20 --expect b5454850303004167201
+      - name: Telegram interface: scan succeeds
+        run: python3 tools/telegram_client.py --host localhost "08070400" | grep '"status": "ACK"'
       - name: Show ebusproxy log
         if: always()
         run: cat ebusproxy.log

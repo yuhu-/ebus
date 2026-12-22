@@ -165,6 +165,16 @@ int main(int argc, char* argv[]) {
     }
   });
 
+#if EBUS_SIMULATION
+  // Bus-level mock for active transactions: the reactive callback above
+  // only answers traffic from external masters, while requests via the
+  // full-telegram interface (3336) make the proxy itself the master —
+  // without this mock nobody would ACK those. Mirrors the app's
+  // startEbusSimulation() slave reactions (scan = EHP00 device info).
+  controller.getVirtualBus().addSlaveReaction(
+      config.runtime.address, "08070400", "0ab5454850303004167201", 0, 0);
+#endif
+
   if (!controller.start()) {
     std::cerr << "Failed to start the eBUS controller." << std::endl;
     return EXIT_FAILURE;
