@@ -79,3 +79,15 @@ add_catch2_test_executable(test_utils utils/test_utils.cpp)
 add_catch2_test_executable(test_logger utils/test_logger.cpp)
 add_catch2_test_executable(test_circular_buffer utils/test_circular_buffer.cpp)
 add_catch2_test_executable(test_format_float utils/test_format_float.cpp)
+
+# Python tool unit tests (stdlib unittest, no extra dependencies)
+find_program(PYTHON3_EXECUTABLE python3)
+if(PYTHON3_EXECUTABLE)
+    add_test(
+        NAME bridge_client_unit
+        COMMAND ${PYTHON3_EXECUTABLE}
+                ${PROJECT_SOURCE_DIR}/tools/tests/test_bridge_client.py
+    )
+else()
+    message(STATUS "python3 not found - skipping bridge_client unit tests")
+endif()

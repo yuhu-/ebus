@@ -20,3 +20,31 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build -j$(nproc) --timeout 10
+
+  scan-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure (simulation, tools only)
+        run: cmake -S . -B build -DEBUS_SIMULATION=ON -DEBUS_BUILD_TESTS=OFF
+      - name: Build ebusproxy
+        run: cmake --build build --target ebusproxy -j$(nproc)
+      - name: Start ebusproxy on the virtual bus
+        run: |
+          ./build/tools/ebusproxy > ebusproxy.log 2>&1 &
+          echo $! > proxy.pid
+          sleep 2
+          grep "is running" ebusproxy.log
+      - name: Wire probe over regular port 3333
+        run: python3 tools/bridge_client.py localhost 3333 --expect b5454850303004167201
+      - name: Wire probe over enhanced port 3335
+        run: python3 tools/bridge_client.py localhost 3335 --expect b5454850303004167201
+      - name: Stress 20 scans over the enhanced port
+        run: python3 tools/bridge_client.py localhost 3335 --repeat 20 --expect b5454850303004167201
+      - name: Show ebusproxy log
+        if: always()
+        run: cat ebusproxy.log
+      - name: Stop ebusproxy
+        if: always()
+        run: kill "$(cat proxy.pid)" 2>/dev/null || true

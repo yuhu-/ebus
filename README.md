@@ -83,6 +83,13 @@ python3 tools/telegram_client.py --host esp-ebus.local "15 07 04 00"
 
 ### Tools
 
+**bridge_client.py**: A wire-level transaction client for the byte-bridge ports (3333 regular / 3335 enhanced). Submits any `ZZ PB SB NN [Data]` telegram — the device scan by default; reads and writes are just other byte sequences — and verifies arbitration, echo, byte stuffing, slave ACK and response CRC. It runs against a real adapter, the simulation firmware, or `ebusproxy` in virtual-bus mode; the `scan-smoke` CI job exercises that path on both ports, under repeat stress, and across the full-telegram interface.
+
+```bash
+python3 tools/bridge_client.py localhost 3335 --repeat 20 --expect b5454850303004167201
+python3 tools/bridge_client.py localhost 3333 --hex "08 b5 09 01 24" --source 30 --json
+```
+
 **ebusread**: A diagnostic tool that interprets incoming streams as eBUS telegrams. Supports files, devices, pipes, and TCP sockets.
 
 **ebusproxy**: The primary development tool used by external clients, supporting both hardware device interaction and virtual bus simulation modes.
