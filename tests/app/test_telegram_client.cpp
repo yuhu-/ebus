@@ -503,6 +503,12 @@ TEST_CASE("TelegramClient: expires only the unanswered client session",
   int expired_client = connectClient(3736);
   REQUIRE(expired_client >= 0);
   REQUIRE(sendAll(expired_client, "15070400\n"));
+  // The expired request is reported as a JSON failure before the close so
+  // the client can tell a dropped session from a dead server.
+  std::string expiry;
+  REQUIRE(readLine(expired_client, expiry, 1500));
+  REQUIRE(expiry.find("\"status\":\"failed\"") != std::string::npos);
+  REQUIRE(expiry.find("\"error\":\"session_timeout\"") != std::string::npos);
   REQUIRE(waitForPeerClose(expired_client, 1500));
 
   int healthy_client = connectClient(3736);
@@ -604,9 +610,13 @@ TEST_CASE("TelegramClient: keeps other pending sessions open on one expiry",
   platform::sleepMilli(500);
   REQUIRE(sendAll(client_fd, "fe070400\n"));
 
-  // The connection must survive expiration of the first session and deliver
-  // the broadcast response for the second session.
+  // The connection must survive expiration of the first session: the
+  // expiry is reported first, then the broadcast response for the second
+  // session.
   std::string response;
+  REQUIRE(readLine(client_fd, response, 5000));
+  REQUIRE(response.find("\"status\":\"failed\"") != std::string::npos);
+  REQUIRE(response.find("\"error\":\"session_timeout\"") != std::string::npos);
   REQUIRE(readLine(client_fd, response, 5000));
   REQUIRE(response.find("\"status\":\"ACK\"") != std::string::npos);
   REQUIRE(response.find("\"telegram_type\":\"broadcast\"") !=
@@ -733,7 +743,16 @@ TEST_CASE("TelegramClient: runtime timeout update, status, and pending cap",
 
   // Runtime setSessionTimeout propagates to TelegramClient (F-16).
   controller.setSessionTimeout(100);
+  // Each pending request is reported as expired before its close.
+  int reported = 0;
+  while (readLine(greedy_client, response, 1500)) {
+    REQUIRE(response.find("\"error\":\"session_timeout\"") != std::string::npos);
+    ++reported;
+  }
+  REQUIRE(reported > 0);
   REQUIRE(waitForPeerClose(greedy_client, 1500));
+  REQUIRE(readLine(other_client, response, 1500));
+  REQUIRE(response.find("\"error\":\"session_timeout\"") != std::string::npos);
   REQUIRE(waitForPeerClose(other_client, 1500));
 
   close(greedy_client);

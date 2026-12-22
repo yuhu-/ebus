@@ -460,6 +460,7 @@ void TelegramClient::cleanupExpiredSessions() {
     uint64_t client_id = 0;
   };
   ebus::StaticVector<uint32_t, max_pending> cancelled_sessions;
+  ebus::StaticVector<ClientRef, max_pending> expired_reports;
   ebus::StaticVector<ClientRef, max_clients> expired_clients;
   ebus::StaticVector<ClientRef, max_clients> clients_to_close;
 
@@ -469,6 +470,9 @@ void TelegramClient::cleanupExpiredSessions() {
       if (now - pending_[i].submitted_at >= timeout) {
         cancelled_sessions.push_back(pending_[i].session_id);
         const ClientRef ref{pending_[i].client_fd, pending_[i].client_id};
+        // One report per request (not per client): pipelined requests each
+        // consume exactly one response line.
+        expired_reports.push_back(ref);
         if (std::none_of(expired_clients.begin(), expired_clients.end(),
                          [&ref](const ClientRef& existing) {
                            return existing.client_id == ref.client_id;
@@ -493,6 +497,12 @@ void TelegramClient::cleanupExpiredSessions() {
     }
   }
 
+  // Report every expired request before cancelling or closing: a silent
+  // close would leave the client unable to tell a dropped session apart
+  // from a dead server.
+  for (const auto& ref : expired_reports) {
+    sendFailure(ref.fd, ref.client_id, "session_timeout");
+  }
   for (uint32_t session_id : cancelled_sessions) {
     controller_.cancel(session_id);
   }
