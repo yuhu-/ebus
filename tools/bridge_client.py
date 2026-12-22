@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Roland Jax
 # SPDX-License-Identifier: GPL-3.0-or-later
+
 """Wire-level transaction client for the eBUS byte-bridge TCP ports.
 
 Submits one ZZ PB SB NN [Data] telegram over a regular (3333) or enhanced
