@@ -113,7 +113,11 @@ if(EBUS_BUILD_TOOLS)
     add_subdirectory(tools)
 endif()
 
-if(EBUS_SIMULATION)
+# Host tests need the virtual bus and Catch2; the smoke CI job sets this
+# to OFF to configure without fetching Catch2.
+option(EBUS_BUILD_TESTS "Build host tests" ON)
+
+if(EBUS_SIMULATION AND EBUS_BUILD_TESTS)
     # Prefer a system Catch2 (fast, offline); fall back to FetchContent
     # (CI runners have none installed). Either way the Catch2::Catch2WithMain
     # target exists before tests/ is added.
@@ -131,5 +135,8 @@ if(EBUS_SIMULATION)
     enable_testing()
 
     add_subdirectory(tests)
+endif()
+
+if(EBUS_SIMULATION)
     add_subdirectory(examples)
 endif()

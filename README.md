@@ -39,6 +39,10 @@ The library supports several build-time features that can be enabled or disabled
 *   **EBUS_BUILD_TOOLS** (Default: ON): Builds host utilities (`ebusread`,
 `ebusproxy`). Embedding consumers set `OFF`.
 
+*   **EBUS_BUILD_TESTS** (Default: ON): Builds the Catch2 host test suite
+together with `EBUS_SIMULATION`. The smoke CI job sets `OFF` to configure
+without fetching Catch2.
+
 *   **CMake ≥3.16** required.
 
 ### Key Features
@@ -87,6 +91,20 @@ python3 tools/telegram_client.py --host esp-ebus.local "15 07 04 00"
 ```
 
 **ebusread**: A diagnostic tool that interprets incoming streams as eBUS telegrams. Supports files, devices, pipes, and TCP sockets.
+
+### Examples
+
+Three self-contained programs under `examples/` demonstrate the public API
+on the virtual bus — no hardware needed. They build whenever
+`EBUS_SIMULATION` is on; the first two also run as smoke checks in the
+`scan-smoke` CI job.
+
+*   `example_vaillant_outdoor_temp` — decode Vaillant outdoor temperature
+    broadcasts with `setProtocolCallback`.
+*   `example_virtual_bus_responder` — automate slave responses and inject
+    external masters via the VirtualBus API.
+*   `example_virtual_bus_readonly_client` — run several controllers on one
+    virtual bus with a custom log sink and resource monitoring.
 
 ### Quick Start
 

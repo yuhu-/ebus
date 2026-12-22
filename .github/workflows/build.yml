@@ -28,8 +28,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Configure (simulation, tools only)
         run: cmake -S . -B build -DEBUS_SIMULATION=ON -DEBUS_BUILD_TESTS=OFF
-      - name: Build ebusproxy
-        run: cmake --build build --target ebusproxy -j$(nproc)
+      - name: Build ebusproxy and examples
+        run: cmake --build build --target ebusproxy example_vaillant_outdoor_temp example_virtual_bus_responder -j$(nproc)
       - name: Start ebusproxy on the virtual bus
         run: |
           ./build/tools/ebusproxy > ebusproxy.log 2>&1 &
@@ -46,6 +46,10 @@ jobs:
         run: python3 tools/telegram_client.py --host localhost "08070400" | grep '"status": "ACK"'
       - name: Telegram interface: unanswered telegram reports a failure
         run: python3 tools/telegram_client.py --host localhost "08b5090124" | grep -E '"status": "(failed|bus_error|timeout|NAK|error)"'
+      - name: Example: Vaillant broadcast decode
+        run: ./build/examples/example_vaillant_outdoor_temp
+      - name: Example: virtual bus responder
+        run: ./build/examples/example_virtual_bus_responder
       - name: Show ebusproxy log
         if: always()
         run: cat ebusproxy.log
