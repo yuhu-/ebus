@@ -185,7 +185,7 @@ struct JsonValueVisitor {
     // fixed-point scaled values in our protocol.
     char buffer[lessjson::FormattingLimits::iso8601_buffer_size +
                 10];  // Sized for float expansion
-    const char* end_ptr = formatFloat(
+    const char* end_ptr = lessjson::formatFloat(
         static_cast<float>(val) / detail::FixedPointLimits::fixed_point_scale,
         lessjson::FormattingLimits::detailed_precision, buffer, sizeof(buffer),
         lessjson::FormattingLimits::float_lower_threshold,
@@ -195,7 +195,7 @@ struct JsonValueVisitor {
 
   void operator()(float val) const {
     char buffer[lessjson::FormattingLimits::iso8601_buffer_size + 10];
-    const char* end_ptr = formatFloat(
+    const char* end_ptr = lessjson::formatFloat(
         val, lessjson::FormattingLimits::detailed_precision, buffer,
         sizeof(buffer), lessjson::FormattingLimits::float_lower_threshold,
         lessjson::FormattingLimits::float_upper_threshold);
@@ -1252,7 +1252,7 @@ struct ToStringValueVisitor {
 
   void operator()(int64_t val) const {
     char buffer[64];
-    const char* end = formatFloat(
+    const char* end = lessjson::formatFloat(
         static_cast<float>(val) / detail::FixedPointLimits::fixed_point_scale,
         lessjson::FormattingLimits::default_precision, buffer, sizeof(buffer),
         lessjson::FormattingLimits::float_lower_threshold,
@@ -1262,7 +1262,7 @@ struct ToStringValueVisitor {
 
   void operator()(float val) const {
     char buffer[64];
-    const char* end = formatFloat(
+    const char* end = lessjson::formatFloat(
         val, lessjson::FormattingLimits::default_precision, buffer,
         sizeof(buffer), lessjson::FormattingLimits::float_lower_threshold,
         lessjson::FormattingLimits::float_upper_threshold);
@@ -1391,15 +1391,16 @@ void DataTypeInfo::toJson(lessjson::JsonWriter& writer) const {
                          lessjson::FormattingLimits::detailed_precision);
 }
 
-void fetchSupportedDataTypes(const JsonChunkVisitor& visitor, bool pretty) {
+void fetchSupportedDataTypes(const lessjson::JsonChunkVisitor& visitor,
+                             bool pretty) {
   lessjson::JsonWriter writer(visitor, pretty);
   auto scope = writer.arrayScope();
   fetchSupportedDataTypes(
       [&](const DataTypeInfo& info) { writer.writeValue(info); });
 }
 
-void decodeToJson(const JsonChunkVisitor& visitor, DataType dt, ByteView data,
-                  bool pretty) {
+void decodeToJson(const lessjson::JsonChunkVisitor& visitor, DataType dt,
+                  ByteView data, bool pretty) {
   lessjson::JsonWriter writer(visitor, pretty);
   auto scope = writer.objectScope();
 

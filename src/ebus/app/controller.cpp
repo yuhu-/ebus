@@ -500,7 +500,7 @@ void Controller::fetchDevices(
   }
 }
 
-void Controller::fetchDevices(const JsonChunkVisitor& visitor) const {
+void Controller::fetchDevices(const lessjson::JsonChunkVisitor& visitor) const {
   if (impl_->configured_.load() && visitor) {
     // Per-device locking with stack fragments: no heap, and the device
     // lock is never held across socket I/O to slow readers (which stalls
@@ -530,7 +530,7 @@ void Controller::fetchMetrics(
   }
 }
 
-void Controller::fetchMetrics(const JsonChunkVisitor& visitor) const {
+void Controller::fetchMetrics(const lessjson::JsonChunkVisitor& visitor) const {
   if (impl_->configured_.load() && visitor) {
     impl_->bus_monitor_->fetchMetrics([&](const Metrics& m) {
       lessjson::JsonWriter writer(visitor);
@@ -547,7 +547,7 @@ void Controller::fetchUtilizationHistory(
 }
 
 void Controller::fetchUtilizationHistory(
-    const JsonChunkVisitor& visitor) const {
+    const lessjson::JsonChunkVisitor& visitor) const {
   if (impl_->configured_.load() && visitor) {
     lessjson::JsonWriter writer(visitor);
     auto scope = writer.arrayScope();
@@ -561,7 +561,8 @@ void Controller::fetchTraceHistory(
   if (callback) impl_->reactor_->fetchTraceHistory(callback);
 }
 
-void Controller::fetchTraceHistory(const JsonChunkVisitor& visitor) const {
+void Controller::fetchTraceHistory(
+    const lessjson::JsonChunkVisitor& visitor) const {
   if (visitor) impl_->reactor_->fetchTraceHistory(visitor, false);
 }
 
@@ -570,7 +571,7 @@ void Controller::fetchErrors(
   if (callback) impl_->reactor_->fetchErrors(callback);
 }
 
-void Controller::fetchErrors(const JsonChunkVisitor& visitor) const {
+void Controller::fetchErrors(const lessjson::JsonChunkVisitor& visitor) const {
   if (visitor) impl_->reactor_->fetchErrors(visitor, false);
 }
 
@@ -622,7 +623,7 @@ void Controller::fetchStatus(
   callback(res);
 }
 
-void Controller::fetchStatus(const JsonChunkVisitor& visitor) const {
+void Controller::fetchStatus(const lessjson::JsonChunkVisitor& visitor) const {
   ServiceStatus snapshot;
   if (impl_->configured_.load()) {
     impl_->fetchServiceStatus(snapshot);

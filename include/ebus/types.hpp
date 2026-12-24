@@ -55,16 +55,7 @@ struct EbusSteadyClock {
 
 using Clock = EbusSteadyClock;
 
-/**
- * @brief Callback for streaming JSON chunks (allocation-free, see lessjson).
- */
-using JsonChunkVisitor = lessjson::JsonChunkVisitor;
-
 namespace detail {
-// Re-export: was a forward declaration of ebus::detail::JsonWriter here.
-// Same entity as the deprecated <ebus/detail/json_writer.hpp> shim.
-using lessjson::JsonWriter;
-
 /**
  * SFINAE helper to detect a contiguous byte range (vector, array, ByteView).
  */

@@ -51,7 +51,7 @@ For public entry points with many parameters (e.g., `Controller`), prefer a sing
 
 ### Memory Management
 *   **Avoid Heap Allocation**: Do not allocate memory on the heap within the protocol processing loop (the "hot path"). Use pre-allocated buffers and reuse existing capacities.
-*   **Small Buffer Optimization**: Use `ebus::Sequence` for byte arrays (64-byte stack buffer). For telemetry and status reporting, use `ebus::detail::JsonWriter` (re-export of `lessjson::JsonWriter`), which utilizes a 128-byte stack buffer to prevent heap spikes during serialization.
+*   **Small Buffer Optimization**: Use `ebus::Sequence` for byte arrays (64-byte stack buffer). For telemetry and status reporting, use `lessjson::JsonWriter`, which utilizes a 128-byte stack buffer to prevent heap spikes during serialization.
 *   **Standard Library**: Be mindful of `std::vector` and `std::string` usage in performance-critical sections to avoid hidden allocations.
 
 ### Component Categorization
@@ -93,9 +93,9 @@ These components manage high-level tasks like discovery, scheduling and polling.
 *   **Public API Stability**: Public headers for optional features should use `static_assert` or `#error` to provide a clear message if the feature is included but not enabled in the build.
 
 ### Telemetry and JSON
-*   **JSON Generation**: Use `ebus::detail::JsonWriter` for all serialization. It is a zero-allocation, streaming writer optimized for constrained stacks. New logic should be implemented in a `void toJson(detail::JsonWriter& writer) const` member function.
-*   **JSON Parsing**: Use `ebus::detail::JsonReader` for zero-allocation pull-parsing. It supports path-based extraction (e.g., `get("bus.window_us")`) and array indexing.
-*   **lessjson Names**: In library and app sources, qualify `lessjson::` in code. In headers, only the designated re-export hubs (`types.hpp`, `utils.hpp`, the deprecated `json_*` shims) declare `using lessjson::X;` — other headers take the name from them transitively; `using namespace lessjson;` is never allowed in headers (it leaks into every includer). Test files use `using namespace lessjson;` instead of qualifying, matching `using namespace ebus::detail;`.
+*   **JSON Generation**: Use `lessjson::JsonWriter` for all serialization. It is a zero-allocation, streaming writer optimized for constrained stacks. New logic should be implemented in a `void toJson(lessjson::JsonWriter& writer) const` member function.
+*   **JSON Parsing**: Use `lessjson::JsonReader` for zero-allocation pull-parsing. It supports path-based extraction (e.g., `get("bus.window_us")`) and array indexing.
+*   **lessjson Names**: Qualify `lessjson::` in code, headers included — no re-export hubs remain. `using namespace lessjson;` is never allowed in headers (it leaks into every includer). Test files use `using namespace lessjson;` instead of qualifying, matching `using namespace ebus::detail;`.
 
 ### Error Handling
 *   **Metrics Over Exceptions**: Use the internal `Metrics` system for protocol-level errors. Avoid using exceptions in the hot path.

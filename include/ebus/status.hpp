@@ -245,7 +245,7 @@ struct ServiceStatus {
  * @param reset_histories If true and monitor is provided, resets history
  * buffers after serialization.
  */
-void serializeServiceStatus(const JsonChunkVisitor& visitor,
+void serializeServiceStatus(const lessjson::JsonChunkVisitor& visitor,
                             const ServiceStatus& status,
                             detail::BusMonitor* bus_monitor = nullptr,
                             bool pretty = false);

@@ -276,7 +276,7 @@ std::vector<DataTypeInfo> getSupportedDataTypes();
 void fetchSupportedDataTypes(std::function<void(const DataTypeInfo&)> callback);
 
 /** Streams the supported types as a JSON array. */
-void fetchSupportedDataTypes(const JsonChunkVisitor& visitor,
+void fetchSupportedDataTypes(const lessjson::JsonChunkVisitor& visitor,
                              bool pretty = false);
 
 /**
@@ -295,7 +295,7 @@ const char* dataTypeToString(DataType data_type) noexcept;
 DataType stringToDataType(const char* str);
 
 /** Decodes dt and streams it as a JSON object. Respects use_sentinel=true. */
-void decodeToJson(const JsonChunkVisitor& visitor, DataType dt, ByteView data,
-                  bool pretty = false);
+void decodeToJson(const lessjson::JsonChunkVisitor& visitor, DataType dt,
+                  ByteView data, bool pretty = false);
 
 }  // namespace ebus

@@ -375,9 +375,8 @@ inline constexpr size_t max_items = EBUS_POLL_MAX_ITEMS;
 static_assert(max_items >= 1, "Poll max items must be at least 1");
 }  // namespace PollLimits
 
-// JSON/formatting limits moved to <lessjson/limits.hpp> (lessjson::JsonLimits,
-// lessjson::FormattingLimits); ebus::detail aliases live in the deprecated
-// <ebus/detail/json_writer.hpp> shim.
+// JSON/formatting limits live in <lessjson/limits.hpp> (lessjson::JsonLimits,
+// lessjson::FormattingLimits).
 
 // --- Logger Limits ---
 namespace LoggerLimits {

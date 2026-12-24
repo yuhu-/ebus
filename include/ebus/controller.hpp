@@ -280,7 +280,7 @@ class Controller {
   /**
    * @brief Streams the device JSON in chunks to the provided visitor.
    */
-  void fetchDevices(const JsonChunkVisitor& visitor) const;
+  void fetchDevices(const lessjson::JsonChunkVisitor& visitor) const;
 
   /**
    * @brief Invokes a visitor callback with a snapshot of system performance
@@ -292,7 +292,7 @@ class Controller {
   /**
    * @brief Streams the system metrics JSON in chunks to the provided visitor.
    */
-  void fetchMetrics(const JsonChunkVisitor& visitor) const;
+  void fetchMetrics(const lessjson::JsonChunkVisitor& visitor) const;
 
   /**
    * @brief Returns the recent history of bus utilization percentages.
@@ -303,7 +303,7 @@ class Controller {
    * @brief Streams the bus utilization history JSON in chunks to the provided
    * visitor.
    */
-  void fetchUtilizationHistory(const JsonChunkVisitor& visitor) const;
+  void fetchUtilizationHistory(const lessjson::JsonChunkVisitor& visitor) const;
 
   /**
    * @brief Returns the raw event trace of the last processed bytes.
@@ -314,7 +314,7 @@ class Controller {
   /**
    * @brief Streams the trace history JSON in chunks to the provided visitor.
    */
-  void fetchTraceHistory(const JsonChunkVisitor& visitor) const;
+  void fetchTraceHistory(const lessjson::JsonChunkVisitor& visitor) const;
 
   /**
    * @brief Returns a snapshot of the diagnostic error log.
@@ -325,7 +325,7 @@ class Controller {
    * @brief Streams the diagnostic error log JSON in chunks to the provided
    * visitor.
    */
-  void fetchErrors(const JsonChunkVisitor& visitor) const;
+  void fetchErrors(const lessjson::JsonChunkVisitor& visitor) const;
 
   /**
    * @brief Returns the current capacity of the diagnostic error log.
@@ -340,7 +340,7 @@ class Controller {
   /**
    * @brief Streams the service status JSON in chunks to the provided visitor.
    */
-  void fetchStatus(const JsonChunkVisitor& visitor) const;
+  void fetchStatus(const lessjson::JsonChunkVisitor& visitor) const;
 
   /**
    * @brief Clears all historical data from the bus monitor (transitions,

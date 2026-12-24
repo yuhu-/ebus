@@ -84,10 +84,12 @@ class Reactor {
   // Diagnostics access
   void fetchTraceHistory(
       std::function<void(const BusEventInfo&)> callback) const;
-  void fetchTraceHistory(const JsonChunkVisitor& visitor, bool pretty) const;
+  void fetchTraceHistory(const lessjson::JsonChunkVisitor& visitor,
+                         bool pretty) const;
 
   void fetchErrors(std::function<void(const ErrorEntry&)> callback) const;
-  void fetchErrors(const JsonChunkVisitor& visitor, bool pretty) const;
+  void fetchErrors(const lessjson::JsonChunkVisitor& visitor,
+                   bool pretty) const;
   void clearErrors();
   size_t getErrorLogCapacity() const;
 

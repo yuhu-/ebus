@@ -196,7 +196,7 @@ void Reactor::fetchTraceHistory(
   if (callback) trace_buffer_.forEach(callback);
 }
 
-void Reactor::fetchTraceHistory(const JsonChunkVisitor& visitor,
+void Reactor::fetchTraceHistory(const lessjson::JsonChunkVisitor& visitor,
                                 bool pretty) const {
   if (visitor) {
     lessjson::JsonWriter writer(visitor, pretty);
@@ -211,7 +211,8 @@ void Reactor::fetchErrors(
   if (callback) error_buffer_.forEach(callback);
 }
 
-void Reactor::fetchErrors(const JsonChunkVisitor& visitor, bool pretty) const {
+void Reactor::fetchErrors(const lessjson::JsonChunkVisitor& visitor,
+                          bool pretty) const {
   if (visitor) {
     lessjson::JsonWriter writer(visitor, pretty);
     auto scope = writer.arrayScope();

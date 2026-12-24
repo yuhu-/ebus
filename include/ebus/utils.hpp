@@ -25,7 +25,7 @@
 
 #include "ebus/detail/protocol_limits.hpp"
 #include "ebus/protocol_math.hpp"
-#include "ebus/types.hpp"  // For JsonChunkVisitor, ByteView
+#include "ebus/types.hpp"  // For ByteView
 
 namespace ebus {
 
@@ -65,7 +65,8 @@ std::string escapeJson(std::string_view s);
  * @brief Writes an escaped version of the string to the provided visitor.
  * Prevents temporary string allocations.
  */
-void writeEscapedJson(std::string_view s, const JsonChunkVisitor& visitor);
+void writeEscapedJson(std::string_view s,
+                      const lessjson::JsonChunkVisitor& visitor);
 
 /**
  * Appends an escaped version of the string to the provided buffer.
@@ -105,14 +106,6 @@ using Sequence = SequenceImpl<detail::SequenceLimits::default_capacity>;
 
 std::string_view extract(std::string_view json, std::string_view key);
 std::string_view extractSub(std::string_view json, std::string_view key);
-
-/**
- * @brief Zero-allocation string-to-number converters (lessjson).
- * Re-exported for source compatibility; implementations live in
- * <lessjson/num_utils.hpp>.
- */
-using lessjson::toNum;
-using lessjson::toNumStrict;
 
 /**
  * @brief Returns the current system wall-clock time in milliseconds since
@@ -201,14 +194,6 @@ std::vector<uint8_t> toVector(std::string_view str);
 inline std::vector<uint8_t> toVector(ByteView data) {
   return {data.begin(), data.end()};
 }
-
-/**
- * @brief Fast ISO8601 formatter and float formatter (lessjson).
- * Re-exported for source compatibility; implementations live in
- * <lessjson/formatting.hpp>.
- */
-using lessjson::formatFloat;
-using lessjson::formatIso8601Fast;
 
 /**
  * Helper to frame a master telegram with CRC from a ByteView.

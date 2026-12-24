@@ -894,7 +894,7 @@ void ServiceStatus::toJson(lessjson::JsonWriter& writer) const {
   writer.writeField("poll_manager", poll_manager);
 }
 
-void serializeServiceStatus(const JsonChunkVisitor& visitor,
+void serializeServiceStatus(const lessjson::JsonChunkVisitor& visitor,
                             const ServiceStatus& status,
                             detail::BusMonitor* bus_monitor, bool pretty) {
   if (!visitor) return;

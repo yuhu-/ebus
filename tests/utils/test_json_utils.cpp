@@ -368,10 +368,10 @@ TEST_CASE("JSON Utils: Parsing Helpers", "[utils][json]") {
   }
 
   SECTION("toNum conversions") {
-    REQUIRE(ebus::toNum<int>("123") == 123);
-    REQUIRE(ebus::toNum<uint32_t>("456") == 456);
-    REQUIRE(ebus::toNum<int>("") == 0);
-    REQUIRE(ebus::toNum<int>("null") == 0);
+    REQUIRE(toNum<int>("123") == 123);
+    REQUIRE(toNum<uint32_t>("456") == 456);
+    REQUIRE(toNum<int>("") == 0);
+    REQUIRE(toNum<int>("null") == 0);
   }
 }
 

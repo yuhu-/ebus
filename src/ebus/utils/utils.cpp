@@ -48,7 +48,8 @@ std::string escapeJson(std::string_view s) {
   return res;
 }
 
-void writeEscapedJson(std::string_view s, const JsonChunkVisitor& visitor) {
+void writeEscapedJson(std::string_view s,
+                      const lessjson::JsonChunkVisitor& visitor) {
   lessjson::detail::writeEscapedJson(s, visitor);
 }
 

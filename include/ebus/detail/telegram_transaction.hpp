@@ -37,9 +37,11 @@ struct TelegramTransaction {
 /** Copies transaction fields and bounded master/slave telegram data. */
 void copyTelegramTransaction(TelegramTransaction& transaction,
                              const ProtocolInfo& info) noexcept;
-void writeTelegramFailure(JsonWriter& writer, std::string_view reason);
-void writeTelegramTransaction(JsonWriter& writer, const ProtocolInfo& info);
-void writeTelegramTransaction(JsonWriter& writer,
+void writeTelegramFailure(lessjson::JsonWriter& writer,
+                          std::string_view reason);
+void writeTelegramTransaction(lessjson::JsonWriter& writer,
+                              const ProtocolInfo& info);
+void writeTelegramTransaction(lessjson::JsonWriter& writer,
                               const TelegramTransaction& transaction);
 
 }  // namespace ebus::detail

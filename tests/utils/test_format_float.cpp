@@ -7,14 +7,16 @@
 #include <cmath>
 #include <ebus/utils.hpp>
 
+using namespace lessjson;
+
 namespace {
 // Helper to wrap the new buffer-based formatFloat for testing
 std::string format(float value, int precision = 2,
                    float lower_threshold = 1e-6f,
                    float upper_threshold = 1e10f) {
   char buffer[64];
-  ebus::formatFloat(value, precision, buffer, sizeof(buffer), lower_threshold,
-                    upper_threshold);
+  formatFloat(value, precision, buffer, sizeof(buffer), lower_threshold,
+              upper_threshold);
   return std::string(buffer);
 }
 }  // namespace

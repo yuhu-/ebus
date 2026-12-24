@@ -32,7 +32,7 @@ std::string_view statusToString(bool is_error, ProtocolError protocol_error) {
   }
 }
 
-void writeTransaction(JsonWriter& writer, uint32_t session_id,
+void writeTransaction(lessjson::JsonWriter& writer, uint32_t session_id,
                       uint64_t timestamp, bool is_error, uint8_t attempts,
                       TelegramType telegram_type, ProtocolError protocol_error,
                       RequestResult result, ByteView master, ByteView slave) {
@@ -80,19 +80,21 @@ void copyTelegramTransaction(TelegramTransaction& transaction,
   }
 }
 
-void writeTelegramFailure(JsonWriter& writer, std::string_view reason) {
+void writeTelegramFailure(lessjson::JsonWriter& writer,
+                          std::string_view reason) {
   auto scope = writer.objectScope();
   writer.writeField("status", "failed");
   writer.writeField("error", reason);
 }
 
-void writeTelegramTransaction(JsonWriter& writer, const ProtocolInfo& info) {
+void writeTelegramTransaction(lessjson::JsonWriter& writer,
+                              const ProtocolInfo& info) {
   writeTransaction(writer, info.session_id, info.timestamp, info.is_error,
                    info.attempts, info.telegram_type, info.protocol_error,
                    info.result, info.master_view, info.slave_view);
 }
 
-void writeTelegramTransaction(JsonWriter& writer,
+void writeTelegramTransaction(lessjson::JsonWriter& writer,
                               const TelegramTransaction& transaction) {
   const size_t master_size =
       std::min(transaction.master_size, transaction.master.size());

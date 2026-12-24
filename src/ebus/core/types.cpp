@@ -259,7 +259,7 @@ void RequestTransition::toJson(lessjson::JsonWriter& writer) const {
 void ErrorEntry::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   char iso_buffer[lessjson::FormattingLimits::iso8601_buffer_size];
-  ebus::formatIso8601Fast(timestamp, iso_buffer);
+  lessjson::formatIso8601Fast(timestamp, iso_buffer);
   writer.writeField("timestamp", std::string_view(iso_buffer));
 
   writer.writeField("session_id", session_id);
