@@ -5,10 +5,10 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <ebus/detail/delegate.hpp>
 #include <ebus/detail/protocol_limits.hpp>
-#include <atomic>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -52,8 +52,9 @@ class ServiceThread {
     if (done_sem_ != nullptr) join();
     done_sem_ = xSemaphoreCreateBinary();
     if (done_sem_ == nullptr) {
-      EBUS_LOG_ERROR("ServiceThread '" + name_ +
-                     "' failed to create completion semaphore");
+      EBUS_LOG_ERROR_F(
+          "ServiceThread '%s' failed to create completion semaphore",
+          name_.c_str());
       return;
     }
 
@@ -74,7 +75,7 @@ class ServiceThread {
       vSemaphoreDelete(done_sem_);
       done_sem_ = nullptr;
       handle_ = nullptr;
-      EBUS_LOG_ERROR("ServiceThread '" + name_ + "' failed to start");
+      EBUS_LOG_ERROR_F("ServiceThread '%s' failed to start", name_.c_str());
     }
 #elif defined(POSIX)
     if (thread_.joinable()) thread_.join();
@@ -90,9 +91,10 @@ class ServiceThread {
       uint32_t waited_ms = 0;
       while (xSemaphoreTake(done_sem_, wait_ticks) != pdTRUE) {
         waited_ms += OrchestrationLimits::termination_timeout_ms;
-        EBUS_LOG_ERROR("ServiceThread '" + name_ +
-                       "' still running after " + std::to_string(waited_ms) +
-                       " ms; waiting before releasing its resources");
+        EBUS_LOG_ERROR_F(
+            "ServiceThread '%s' still running after %u ms; waiting before "
+            "releasing its resources",
+            name_.c_str(), static_cast<unsigned>(waited_ms));
       }
       vSemaphoreDelete(done_sem_);
       done_sem_ = nullptr;
