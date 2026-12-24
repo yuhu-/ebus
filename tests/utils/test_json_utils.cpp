@@ -8,14 +8,15 @@
 #include <ebus/callbacks.hpp>
 #include <ebus/config.hpp>
 #include <ebus/detail/config_validator.hpp>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/device.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 #include <vector>
 
 using namespace ebus::detail;
+using namespace lessjson;
 
 TEST_CASE("JSON Utils: Serialization and Escaping", "[utils][json]") {
   SECTION("Device info to JSON") {
@@ -37,7 +38,7 @@ TEST_CASE("JSON Utils: Streaming Writer", "[utils][json]") {
   SECTION("Object with mixed types") {
     result.clear();
     {
-      ebus::detail::JsonWriter writer(visitor);
+      JsonWriter writer(visitor);
       writer.startObject();
       writer.writeField("string", "hello \"world\"");
       writer.writeField("bool", true);
@@ -61,7 +62,7 @@ TEST_CASE("JSON Utils: Streaming Writer", "[utils][json]") {
   SECTION("Nested arrays and objects") {
     result.clear();
     {
-      ebus::detail::JsonWriter writer(visitor);
+      JsonWriter writer(visitor);
       writer.startObject();
       writer.appendKey("list");
       writer.startArray();
@@ -77,7 +78,7 @@ TEST_CASE("JSON Utils: Streaming Writer", "[utils][json]") {
   SECTION("Deeply nested commas and delimiters") {
     result.clear();
     {
-      ebus::detail::JsonWriter writer(visitor);
+      JsonWriter writer(visitor);
       writer.startObject();
       writer.writeField("outer_val", 1);
 
@@ -110,7 +111,7 @@ TEST_CASE("JSON Utils: Streaming Writer", "[utils][json]") {
   SECTION("Deep recursion and stack safety test") {
     result.clear();
     {
-      ebus::detail::JsonWriter writer(visitor);
+      JsonWriter writer(visitor);
       // Manually trigger deep nesting
       writer.startObject();
       for (int i = 0; i < 10; ++i) {
@@ -132,7 +133,7 @@ TEST_CASE("JSON Utils: Streaming Writer", "[utils][json]") {
   SECTION("Externally produced value composes correctly") {
     result.clear();
     {
-      ebus::detail::JsonWriter writer(visitor);
+      JsonWriter writer(visitor);
       writer.startObject();
       writer.writeField("a", 1);
       // Simulate a nested fetch (e.g. fetchDevices) emitting through its
@@ -140,7 +141,7 @@ TEST_CASE("JSON Utils: Streaming Writer", "[utils][json]") {
       writer.appendKey("arr");
       writer.flush();
       {
-        ebus::detail::JsonWriter inner(visitor);
+        JsonWriter inner(visitor);
         inner.startArray();
         inner.writeValue(1);
         inner.writeValue(2);
@@ -162,19 +163,17 @@ TEST_CASE("JSON Utils: Pull-Parser Extraction", "[utils][json]") {
   })";
 
   SECTION("Path-based extraction with get()") {
-    ebus::detail::JsonReader reader(json);
-    REQUIRE(reader.get("bus.window_us") ==
-            ebus::detail::JsonReader::Token::number);
+    JsonReader reader(json);
+    REQUIRE(reader.get("bus.window_us") == JsonReader::Token::number);
     REQUIRE(reader.asNum<int>() == 4500);
 
     // Reset reader and search another path
-    ebus::detail::JsonReader reader2(json);
-    REQUIRE(reader2.get("bus.active") ==
-            ebus::detail::JsonReader::Token::boolean);
+    JsonReader reader2(json);
+    REQUIRE(reader2.get("bus.active") == JsonReader::Token::boolean);
     REQUIRE(reader2.asBool() == true);
 
-    ebus::detail::JsonReader reader3(json);
-    REQUIRE(reader3.get("meta") == ebus::detail::JsonReader::Token::string);
+    JsonReader reader3(json);
+    REQUIRE(reader3.get("meta") == JsonReader::Token::string);
     REQUIRE(reader3.value() == "none");
   }
 
@@ -187,9 +186,8 @@ TEST_CASE("JSON Utils: Pull-Parser Extraction", "[utils][json]") {
       "names": ["alpha", "beta"]
     })";
 
-    ebus::detail::JsonReader reader(array_json);
-    REQUIRE(reader.get("data_points.0.value") ==
-            ebus::detail::JsonReader::Token::number);
+    JsonReader reader(array_json);
+    REQUIRE(reader.get("data_points.0.value") == JsonReader::Token::number);
     REQUIRE(reader.asNum<int>() == 100);
   }
 
@@ -308,7 +306,7 @@ TEST_CASE("JSON Utils: Pretty Printing", "[utils][json]") {
   auto visitor = [&](std::string_view chunk) { result.append(chunk); };
 
   SECTION("Basic pretty object") {
-    ebus::detail::JsonWriter writer(visitor, true);
+    JsonWriter writer(visitor, true);
     writer.startObject();
     writer.writeField("a", 1);
     writer.writeField("b", true);
@@ -317,7 +315,7 @@ TEST_CASE("JSON Utils: Pretty Printing", "[utils][json]") {
   }
 
   SECTION("Nested pretty structures") {
-    ebus::detail::JsonWriter writer(visitor, true);
+    JsonWriter writer(visitor, true);
     writer.startObject();
     writer.appendKey("list");
     writer.startArray();

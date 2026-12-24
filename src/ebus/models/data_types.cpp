@@ -9,10 +9,10 @@
 #include <cstdio>
 #include <cstring>
 #include <ebus/data_types.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
 #include <ebus/sequence.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 #include <limits>
 #include <string_view>
 #include <utility>
@@ -170,7 +170,7 @@ const Meta* metaFor(DataType dt) {
 // Collapses integral logic into two non-templated overloads (int64/uint64)
 // to minimize monomorphization bloat in Flash.
 struct JsonValueVisitor {
-  detail::JsonWriter& writer;
+  lessjson::JsonWriter& writer;
 
   void operator()(std::monostate) const { writer.write("null"); }
 
@@ -183,22 +183,22 @@ struct JsonValueVisitor {
   void operator()(int64_t val) const {
     // This handles the generic int64_t in the variant, which represents
     // fixed-point scaled values in our protocol.
-    char buffer[detail::FormattingLimits::iso8601_buffer_size +
+    char buffer[lessjson::FormattingLimits::iso8601_buffer_size +
                 10];  // Sized for float expansion
     const char* end_ptr = formatFloat(
         static_cast<float>(val) / detail::FixedPointLimits::fixed_point_scale,
-        detail::FormattingLimits::detailed_precision, buffer, sizeof(buffer),
-        detail::FormattingLimits::float_lower_threshold,
-        detail::FormattingLimits::float_upper_threshold);
+        lessjson::FormattingLimits::detailed_precision, buffer, sizeof(buffer),
+        lessjson::FormattingLimits::float_lower_threshold,
+        lessjson::FormattingLimits::float_upper_threshold);
     writer.write(std::string_view(buffer, end_ptr - buffer));
   }
 
   void operator()(float val) const {
-    char buffer[detail::FormattingLimits::iso8601_buffer_size + 10];
+    char buffer[lessjson::FormattingLimits::iso8601_buffer_size + 10];
     const char* end_ptr = formatFloat(
-        val, detail::FormattingLimits::detailed_precision, buffer,
-        sizeof(buffer), detail::FormattingLimits::float_lower_threshold,
-        detail::FormattingLimits::float_upper_threshold);
+        val, lessjson::FormattingLimits::detailed_precision, buffer,
+        sizeof(buffer), lessjson::FormattingLimits::float_lower_threshold,
+        lessjson::FormattingLimits::float_upper_threshold);
     writer.write(std::string_view(buffer, end_ptr - buffer));
   }
 
@@ -1254,18 +1254,18 @@ struct ToStringValueVisitor {
     char buffer[64];
     const char* end = formatFloat(
         static_cast<float>(val) / detail::FixedPointLimits::fixed_point_scale,
-        detail::FormattingLimits::default_precision, buffer, sizeof(buffer),
-        detail::FormattingLimits::float_lower_threshold,
-        detail::FormattingLimits::float_upper_threshold);
+        lessjson::FormattingLimits::default_precision, buffer, sizeof(buffer),
+        lessjson::FormattingLimits::float_lower_threshold,
+        lessjson::FormattingLimits::float_upper_threshold);
     out.append(buffer, static_cast<size_t>(end - buffer));
   }
 
   void operator()(float val) const {
     char buffer[64];
     const char* end = formatFloat(
-        val, detail::FormattingLimits::default_precision, buffer,
-        sizeof(buffer), detail::FormattingLimits::float_lower_threshold,
-        detail::FormattingLimits::float_upper_threshold);
+        val, lessjson::FormattingLimits::default_precision, buffer,
+        sizeof(buffer), lessjson::FormattingLimits::float_lower_threshold,
+        lessjson::FormattingLimits::float_upper_threshold);
     out.append(buffer, static_cast<size_t>(end - buffer));
   }
 
@@ -1377,7 +1377,7 @@ DataType stringToDataType(const char* str) {
   return DataType::error;
 }
 
-void DataTypeInfo::toJson(detail::JsonWriter& writer) const {
+void DataTypeInfo::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("type", static_cast<int32_t>(dt));
   writer.writeField("name", name);
@@ -1388,11 +1388,11 @@ void DataTypeInfo::toJson(detail::JsonWriter& writer) const {
   writer.writeField("has_replacement", has_replacement);
   writer.writeField("replacement_value", replacement_value);
   writer.writeFieldFloat("factor", factor,
-                         detail::FormattingLimits::detailed_precision);
+                         lessjson::FormattingLimits::detailed_precision);
 }
 
 void fetchSupportedDataTypes(const JsonChunkVisitor& visitor, bool pretty) {
-  detail::JsonWriter writer(visitor, pretty);
+  lessjson::JsonWriter writer(visitor, pretty);
   auto scope = writer.arrayScope();
   fetchSupportedDataTypes(
       [&](const DataTypeInfo& info) { writer.writeValue(info); });
@@ -1400,7 +1400,7 @@ void fetchSupportedDataTypes(const JsonChunkVisitor& visitor, bool pretty) {
 
 void decodeToJson(const JsonChunkVisitor& visitor, DataType dt, ByteView data,
                   bool pretty) {
-  detail::JsonWriter writer(visitor, pretty);
+  lessjson::JsonWriter writer(visitor, pretty);
   auto scope = writer.objectScope();
 
   auto meta_opt = getMeta(dt);

@@ -16,6 +16,7 @@
 #include <cstring>
 #include <functional>
 #include <iterator>
+#include <lessjson/types.hpp>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -55,22 +56,14 @@ struct EbusSteadyClock {
 using Clock = EbusSteadyClock;
 
 /**
- * @brief Callback for streaming JSON chunks.
+ * @brief Callback for streaming JSON chunks (allocation-free, see lessjson).
  */
-using JsonChunkVisitor = std::function<void(std::string_view)>;
+using JsonChunkVisitor = lessjson::JsonChunkVisitor;
 
 namespace detail {
-class JsonWriter;  // Forward declaration
-
-/**
- * SFINAE helper to detect if a type has a toJson method.
- */
-template <typename T, typename = void>
-struct has_to_json : std::false_type {};
-
-template <typename T>
-struct has_to_json<T, std::void_t<decltype(std::declval<T>().toJson(
-                          std::declval<JsonWriter&>()))>> : std::true_type {};
+// Re-export: was a forward declaration of ebus::detail::JsonWriter here.
+// Same entity as the deprecated <ebus/detail/json_writer.hpp> shim.
+using lessjson::JsonWriter;
 
 /**
  * SFINAE helper to detect a contiguous byte range (vector, array, ByteView).
@@ -332,7 +325,7 @@ struct HandlerTransition {
   HandlerState to = HandlerState::passive_receive_master;
   uint64_t timestamp = 0;  // ms since epoch
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -347,7 +340,7 @@ struct RequestTransition {
   RequestState to = RequestState::observe;
   uint64_t timestamp = 0;  // ms since epoch
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -394,7 +387,7 @@ struct ErrorEntry {
   void setMaster(const uint8_t* data, size_t len) { master.assign(data, len); }
   void setSlave(const uint8_t* data, size_t len) { slave.assign(data, len); }
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 static_assert(std::is_trivially_copyable_v<ErrorEntry>,

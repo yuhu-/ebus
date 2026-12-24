@@ -14,13 +14,13 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
 #include <ebus/detail/telegram_request.hpp>
 #include <ebus/detail/telegram_transaction.hpp>
 #include <ebus/priority.hpp>
 #include <ebus/types.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "platform/mutex.hpp"
 #include "platform/service_thread.hpp"
@@ -401,7 +401,7 @@ void TelegramClient::sendFailure(int client_fd, uint64_t client_id,
   char response[128]{};
   size_t response_size = 0;
   bool truncated = false;
-  ebus::detail::JsonWriter writer([&](std::string_view chunk) {
+  lessjson::JsonWriter writer([&](std::string_view chunk) {
     if (response_size + chunk.size() < sizeof(response)) {
       std::memcpy(response + response_size, chunk.data(), chunk.size());
       response_size += chunk.size();
@@ -551,7 +551,7 @@ void TelegramClient::sendJsonResponse(int client_fd, uint64_t client_id,
   char response[512]{};
   size_t response_size = 0;
   bool truncated = false;
-  ebus::detail::JsonWriter writer([&](std::string_view chunk) {
+  lessjson::JsonWriter writer([&](std::string_view chunk) {
     if (response_size + chunk.size() < sizeof(response)) {
       std::memcpy(response + response_size, chunk.data(), chunk.size());
       response_size += chunk.size();

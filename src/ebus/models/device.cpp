@@ -10,9 +10,9 @@
 #include <cstring>
 #include <ebus/data_types.hpp>
 #include <ebus/detail/delegate.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/device.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 
 namespace ebus::detail {
 
@@ -167,7 +167,7 @@ bool Device::isVaillantValid() const {
 
 namespace ebus {
 
-void DeviceInfo::toJson(detail::JsonWriter& writer) const {
+void DeviceInfo::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeHexField("slave_address", ByteView(&slave_address, 1));
   writer.writeHexField("manufacturer", ByteView(&manufacturer, 1));

@@ -4,16 +4,16 @@
  */
 
 #include <ebus/config.hpp>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string_view>
 
 namespace ebus {
 
 void RuntimeConfig::reset() { *this = RuntimeConfig{}; }
 
-void RuntimeConfig::toJson(detail::JsonWriter& writer) const {
+void RuntimeConfig::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
 
   writer.writeField("log_level", toString(log_level));
@@ -69,17 +69,17 @@ RuntimeConfig RuntimeConfig::fromJson(std::string_view json) {
 }
 
 bool RuntimeConfig::mergeFromJson(std::string_view json) {
-  detail::JsonReader reader(json);
-  if (reader.next() != detail::JsonReader::Token::object_start) return false;
+  lessjson::JsonReader reader(json);
+  if (reader.next() != lessjson::JsonReader::Token::object_start) return false;
 
-  reader.forEachField([&](std::string_view key, detail::JsonReader& r) {
+  reader.forEachField([&](std::string_view key, lessjson::JsonReader& r) {
     if (key == "log_level") {
       auto token = r.next();
-      if (token == detail::JsonReader::Token::number) {
+      if (token == lessjson::JsonReader::Token::number) {
         auto val = r.asNumStrict<int>();
         if (val) log_level = static_cast<LogLevel>(*val);
         return val.has_value();
-      } else if (token == detail::JsonReader::Token::string) {
+      } else if (token == lessjson::JsonReader::Token::string) {
         std::string_view lv = r.value();
         if (lv == "none")
           log_level = LogLevel::none;
@@ -118,8 +118,8 @@ bool RuntimeConfig::mergeFromJson(std::string_view json) {
       return true;
     }
     if (key == "bus") {
-      if (r.next() == detail::JsonReader::Token::object_start) {
-        r.forEachField([&](std::string_view k, detail::JsonReader& inner) {
+      if (r.next() == lessjson::JsonReader::Token::object_start) {
+        r.forEachField([&](std::string_view k, lessjson::JsonReader& inner) {
           if (k == "window_us") {
             inner.next();
             auto val = inner.asNumStrict<uint16_t>();
@@ -143,8 +143,8 @@ bool RuntimeConfig::mergeFromJson(std::string_view json) {
       return true;
     }
     if (key == "network") {
-      if (r.next() == detail::JsonReader::Token::object_start) {
-        r.forEachField([&](std::string_view k, detail::JsonReader& inner) {
+      if (r.next() == lessjson::JsonReader::Token::object_start) {
+        r.forEachField([&](std::string_view k, lessjson::JsonReader& inner) {
           if (k == "enable_server") {
             inner.next();
             network.enable_server = inner.asBool();
@@ -216,8 +216,8 @@ bool RuntimeConfig::mergeFromJson(std::string_view json) {
       return true;
     }
     if (key == "device") {
-      if (r.next() == detail::JsonReader::Token::object_start) {
-        r.forEachField([&](std::string_view k, detail::JsonReader& inner) {
+      if (r.next() == lessjson::JsonReader::Token::object_start) {
+        r.forEachField([&](std::string_view k, lessjson::JsonReader& inner) {
           if (k == "scan_on_startup") {
             inner.next();
             device.scan_on_startup = inner.asBool();
@@ -247,8 +247,8 @@ bool RuntimeConfig::mergeFromJson(std::string_view json) {
       return true;
     }
     if (key == "scheduler") {
-      if (r.next() == detail::JsonReader::Token::object_start) {
-        r.forEachField([&](std::string_view k, detail::JsonReader& inner) {
+      if (r.next() == lessjson::JsonReader::Token::object_start) {
+        r.forEachField([&](std::string_view k, lessjson::JsonReader& inner) {
           if (k == "max_attempts") {
             inner.next();
             auto val = inner.asNumStrict<int>();
@@ -285,10 +285,10 @@ bool RuntimeConfig::mergeFromJson(std::string_view json) {
 }
 
 bool RuntimeConfig::isValidJson(std::string_view json) {
-  return detail::JsonReader::validate(json);
+  return lessjson::JsonReader::validate(json);
 }
 
-void BusConfig::toJson(detail::JsonWriter& writer) const {
+void BusConfig::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
 
 #if defined(ESP_PLATFORM) && !EBUS_SIMULATION
@@ -304,7 +304,7 @@ void BusConfig::toJson(detail::JsonWriter& writer) const {
 #endif
 }
 
-void EbusConfig::toJson(detail::JsonWriter& writer) const {
+void EbusConfig::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("runtime", runtime);
   writer.writeField("bus_hardware", bus);

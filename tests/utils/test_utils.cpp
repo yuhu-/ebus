@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <catch2/catch_all.hpp>
 #include <ebus/callbacks.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/device.hpp>
 #include <ebus/utils.hpp>
 #include <string>

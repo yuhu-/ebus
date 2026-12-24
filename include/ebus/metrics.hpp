@@ -15,10 +15,6 @@
 #include "ebus/detail/protocol_limits.hpp"
 #include "ebus/types.hpp"
 
-namespace ebus::detail {
-class JsonWriter;  // Forward declaration
-}
-
 namespace ebus {
 
 /** Rolling stat shape: last/max/sum+count (mean = sum/count). All µs. */
@@ -31,7 +27,7 @@ struct MetricValues {
   uint64_t sum_us = 0;
   uint64_t count = 0;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /** Per-address error frequency (top_errors table entry). */
@@ -135,7 +131,7 @@ struct HandlerMetrics {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -155,7 +151,7 @@ struct LastContest {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /** Arbitration/request outcomes. See inline notes for counter semantics. */
@@ -188,7 +184,7 @@ struct RequestMetrics {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /** Bus-layer health. See inline notes for counter semantics. */
@@ -217,7 +213,7 @@ struct BusMetrics {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /** Observed participant counts (unknown = seen, never identified). */
@@ -228,7 +224,7 @@ struct DeviceMetrics {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /** Reactor queue health (max/size/dropped per queue). */
@@ -243,7 +239,7 @@ struct ReactorMetrics {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /** Client-manager queue health (see loop_iterations note on cadence). */
@@ -257,7 +253,7 @@ struct ClientManagerMetrics {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -282,7 +278,7 @@ struct SchedulerMetrics {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /** Whole-system snapshot (one member per layer). */
@@ -295,7 +291,7 @@ struct SystemMetrics {
   ClientManagerMetrics client_manager;
   SchedulerMetrics scheduler;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 }  // namespace metrics

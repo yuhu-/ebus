@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include <ebus/detail/json_writer.hpp>
-#include <ebus/utils.hpp>
+#include "lessjson/json_writer.hpp"
 
-namespace ebus::detail {
+#include "lessjson/formatting.hpp"
+
+namespace lessjson {
+namespace detail {
 
 void writeEscapedJson(std::string_view s, const JsonChunkVisitor& visitor) {
   size_t start = 0;
@@ -77,14 +79,16 @@ void appendHexFieldToWriter(JsonWriter& writer, ByteView data) {
   }
 }
 
+}  // namespace detail
+
 void JsonWriter::writeTimestampField(std::string_view key, uint64_t ms) {
   appendKey(key);
   char iso_buffer[FormattingLimits::iso8601_buffer_size];
-  ebus::formatIso8601Fast(ms, iso_buffer);
+  lessjson::formatIso8601Fast(ms, iso_buffer);
   write("\"");
   write(std::string_view(iso_buffer));
   write("\"");
   afterValue();
 }
 
-}  // namespace ebus::detail
+}  // namespace lessjson

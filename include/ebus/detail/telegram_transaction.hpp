@@ -16,8 +16,6 @@
 
 namespace ebus::detail {
 
-class JsonWriter;
-
 /**
  * Owned, bounded snapshot of a completed transaction. Byte views from
  * ProtocolInfo are copied into the arrays so queued results remain valid.

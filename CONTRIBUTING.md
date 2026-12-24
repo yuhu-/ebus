@@ -51,7 +51,7 @@ For public entry points with many parameters (e.g., `Controller`), prefer a sing
 
 ### Memory Management
 *   **Avoid Heap Allocation**: Do not allocate memory on the heap within the protocol processing loop (the "hot path"). Use pre-allocated buffers and reuse existing capacities.
-*   **Small Buffer Optimization**: Use `ebus::Sequence` for byte arrays (64-byte stack buffer). For telemetry and status reporting, use `ebus::detail::JsonWriter`, which utilizes a 256-byte stack buffer to prevent heap spikes during serialization.
+*   **Small Buffer Optimization**: Use `ebus::Sequence` for byte arrays (64-byte stack buffer). For telemetry and status reporting, use `ebus::detail::JsonWriter` (re-export of `lessjson::JsonWriter`), which utilizes a 128-byte stack buffer to prevent heap spikes during serialization.
 *   **Standard Library**: Be mindful of `std::vector` and `std::string` usage in performance-critical sections to avoid hidden allocations.
 
 ### Component Categorization
@@ -95,6 +95,7 @@ These components manage high-level tasks like discovery, scheduling and polling.
 ### Telemetry and JSON
 *   **JSON Generation**: Use `ebus::detail::JsonWriter` for all serialization. It is a zero-allocation, streaming writer optimized for constrained stacks. New logic should be implemented in a `void toJson(detail::JsonWriter& writer) const` member function.
 *   **JSON Parsing**: Use `ebus::detail::JsonReader` for zero-allocation pull-parsing. It supports path-based extraction (e.g., `get("bus.window_us")`) and array indexing.
+*   **lessjson Names**: In library and app sources, qualify `lessjson::` in code. In headers, only the designated re-export hubs (`types.hpp`, `utils.hpp`, the deprecated `json_*` shims) declare `using lessjson::X;` — other headers take the name from them transitively; `using namespace lessjson;` is never allowed in headers (it leaks into every includer). Test files use `using namespace lessjson;` instead of qualifying, matching `using namespace ebus::detail;`.
 
 ### Error Handling
 *   **Metrics Over Exceptions**: Use the internal `Metrics` system for protocol-level errors. Avoid using exceptions in the hot path.
@@ -161,6 +162,31 @@ cmake -DEBUS_SIMULATION=ON ..
 make
 ctest
 ```
+
+## Vendoring lessjson
+
+`include/lessjson/` and `src/lessjson/` are a byte-identical snapshot of the
+[yuhu-/lessjson](https://github.com/yuhu-/lessjson) repository — the JSON
+reader/writer compiled into this library. Vendoring (instead of a second
+dependency pin) keeps one firmware at one compiled copy of the JSON code:
+consumers pin this repository only, and PlatformIO needs no extra
+`lib_deps` entry.
+
+**Do not modify the snapshot directly.** To pick up upstream changes:
+
+1. Commit and tag the change upstream; its own test suite must pass:
+   `cmake -S . -B build && cmake --build build && ctest --test-dir build`.
+2. Copy the snapshot over this repository's copy (from the lessjson repo
+   root):
+   ```bash
+   cp include/lessjson/*.hpp <ebus>/include/lessjson/
+   cp src/*.cpp <ebus>/src/lessjson/
+   ```
+   Delete snapshot files that no longer exist upstream, then verify every
+   file is byte-identical: `cmp <lessjson>/include/lessjson/X.hpp <ebus>/include/lessjson/X.hpp`.
+3. Rebuild and run this repository's test suite (see [AGENTS.md](AGENTS.md)).
+4. Commit both trees together, naming the upstream commit hash in the
+   message.
 
 ## How to Submit Changes
 

@@ -264,8 +264,9 @@ class TelegramImpl {
             slave_state_ == SequenceState::seq_ok);
   }
 
-  void toJson(detail::JsonWriter& writer) const {
-    detail::JsonWriter::Scope scope(writer, detail::JsonWriter::Scope::object);
+  void toJson(lessjson::JsonWriter& writer) const {
+    lessjson::JsonWriter::Scope scope(writer,
+                                      lessjson::JsonWriter::Scope::object);
     writer.writeField("type", ebus::toString(telegram_type_));
     writer.writeField("valid", isValid());
 

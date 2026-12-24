@@ -11,10 +11,6 @@
 
 #include "ebus/types.hpp"
 
-namespace ebus::detail {
-class JsonWriter;  // Forward declaration
-}
-
 namespace ebus {
 
 /**
@@ -70,7 +66,7 @@ struct RuntimeConfig {
 
   void reset();
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 
   /**
    * @brief Deserializes a JSON string into a RuntimeConfig object.
@@ -112,7 +108,7 @@ struct BusConfig {
   std::string device = "/dev/null";
 #endif
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -122,7 +118,7 @@ struct EbusConfig {
   RuntimeConfig runtime = {};
   BusConfig bus = {};
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 }  // namespace ebus

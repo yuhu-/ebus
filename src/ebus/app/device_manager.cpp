@@ -191,7 +191,7 @@ bool DeviceManager::writeDeviceJson(uint8_t slave_addr, char* out,
     if (out == nullptr || capacity == 0) return false;
     const int16_t idx = address_map_[slave_addr];
     if (idx == -1) return false;
-    detail::JsonWriter writer([&sink](std::string_view s) {
+    lessjson::JsonWriter writer([&sink](std::string_view s) {
       if (sink.overflow) return;
       if (s.size() > sink.cap - sink.len) {
         sink.overflow = true;

@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "lessjson/json_reader.hpp"
+
 #include <cctype>
 #include <charconv>
 #include <cstring>
-#include <ebus/detail/json_reader.hpp>
 
-namespace ebus::detail {
+#include "lessjson/limits.hpp"
+
+namespace lessjson {
 
 void JsonReader::reset() {
   pos_ = 0;
@@ -209,7 +212,7 @@ void JsonReader::skipComposite(Token start_token) {
 bool JsonReader::validate(std::string_view json) {
   if (json.empty()) return false;
 
-  char stack[JsonLimits::max_recursion_depth];
+  char container_stack[JsonLimits::max_recursion_depth];
   int depth = -1;
 
   enum State {
@@ -235,7 +238,7 @@ bool JsonReader::validate(std::string_view json) {
         if (c == '{') {
           if (++depth >= static_cast<int>(JsonLimits::max_recursion_depth))
             return false;
-          stack[depth] = '{';
+          container_stack[depth] = '{';
           p++;
           skipWs();
           if (p < json.size() && json[p] == '}') {
@@ -245,7 +248,7 @@ bool JsonReader::validate(std::string_view json) {
         } else if (c == '[') {
           if (++depth >= static_cast<int>(JsonLimits::max_recursion_depth))
             return false;
-          stack[depth] = '[';
+          container_stack[depth] = '[';
           p++;
           skipWs();
           if (p < json.size() && json[p] == ']') {
@@ -284,7 +287,7 @@ bool JsonReader::validate(std::string_view json) {
         break;
       case expect_key_or_end:
         if (c == '}') {
-          if (depth < 0 || stack[depth] != '{') return false;
+          if (depth < 0 || container_stack[depth] != '{') return false;
           depth--;
           p++;
           state = expect_comma_or_end;
@@ -315,18 +318,18 @@ bool JsonReader::validate(std::string_view json) {
           // A comma must be followed by a key or a value, not a closing
           // delimiter
           if (json[p] == '}' || json[p] == ']') return false;
-          if (depth >= 0 && stack[depth] == '{')
+          if (depth >= 0 && container_stack[depth] == '{')
             state = expect_key_or_end;
           else
             state = expect_value;
           continue;
         } else if (c == '}') {
-          if (depth < 0 || stack[depth] != '{') return false;
+          if (depth < 0 || container_stack[depth] != '{') return false;
           depth--;
           p++;
           state = expect_comma_or_end;
         } else if (c == ']') {
-          if (depth < 0 || stack[depth] != '[') return false;
+          if (depth < 0 || container_stack[depth] != '[') return false;
           depth--;
           p++;
           state = expect_comma_or_end;
@@ -589,4 +592,4 @@ std::optional<size_t> JsonReader::parseIndex(std::string_view s) {
   return std::nullopt;
 }
 
-}  // namespace ebus::detail
+}  // namespace lessjson

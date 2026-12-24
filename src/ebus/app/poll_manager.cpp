@@ -6,10 +6,10 @@
 #include "app/poll_manager.hpp"
 
 #include <algorithm>
-#include <ebus/detail/json_reader.hpp>
 #include <ebus/detail/protocol_limits.hpp>
 #include <ebus/priority.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_reader.hpp>
 
 namespace ebus::detail {
 
@@ -122,46 +122,47 @@ void PollManager::processDueItems(Delegate<void(const Item&)> callback,
 }
 
 bool PollManager::mergeFromJson(const std::string& json) {
-  detail::JsonReader reader(json);
-  if (reader.next() != detail::JsonReader::Token::array_start) return false;
+  lessjson::JsonReader reader(json);
+  if (reader.next() != lessjson::JsonReader::Token::array_start) return false;
 
   while (true) {
     auto t = reader.next();
-    if (t == detail::JsonReader::Token::array_end ||
-        t == detail::JsonReader::Token::end)
+    if (t == lessjson::JsonReader::Token::array_end ||
+        t == lessjson::JsonReader::Token::end)
       break;
-    if (t == detail::JsonReader::Token::error) return false;
+    if (t == lessjson::JsonReader::Token::error) return false;
 
-    if (t == detail::JsonReader::Token::object_start) {
+    if (t == lessjson::JsonReader::Token::object_start) {
       uint8_t priority = ebus::priority::schedule;
       std::string message_hex;
       uint32_t interval = 1000;
       bool ok = true;
 
-      reader.forEachField([&](std::string_view key, detail::JsonReader& inner) {
-        if (key == "priority") {
-          inner.next();
-          auto val = inner.asNumStrict<int>();
-          if (val)
-            priority = static_cast<uint8_t>(*val);
-          else
-            ok = false;
-          return val.has_value();
-        } else if (key == "message") {
-          inner.next();
-          message_hex = inner.value();
-          return true;
-        } else if (key == "interval_ms") {
-          inner.next();
-          auto val = inner.asNumStrict<uint32_t>();
-          if (val)
-            interval = *val;
-          else
-            ok = false;
-          return val.has_value();
-        }
-        return false;
-      });
+      reader.forEachField(
+          [&](std::string_view key, lessjson::JsonReader& inner) {
+            if (key == "priority") {
+              inner.next();
+              auto val = inner.asNumStrict<int>();
+              if (val)
+                priority = static_cast<uint8_t>(*val);
+              else
+                ok = false;
+              return val.has_value();
+            } else if (key == "message") {
+              inner.next();
+              message_hex = inner.value();
+              return true;
+            } else if (key == "interval_ms") {
+              inner.next();
+              auto val = inner.asNumStrict<uint32_t>();
+              if (val)
+                interval = *val;
+              else
+                ok = false;
+              return val.has_value();
+            }
+            return false;
+          });
 
       if (ok && !message_hex.empty()) {
         uint8_t hex_buf[64];

@@ -4,9 +4,9 @@
  */
 
 #include <charconv>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/types.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 
 namespace ebus {
 
@@ -242,23 +242,23 @@ const char* toString(SessionState state) noexcept {
   }
 }
 
-void HandlerTransition::toJson(detail::JsonWriter& writer) const {
+void HandlerTransition::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("from", ebus::toString(from));
   writer.writeField("to", ebus::toString(to));
   writer.writeTimestampField("timestamp", timestamp);
 }
 
-void RequestTransition::toJson(detail::JsonWriter& writer) const {
+void RequestTransition::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("from", ebus::toString(from));
   writer.writeField("to", ebus::toString(to));
   writer.writeTimestampField("timestamp", timestamp);
 }
 
-void ErrorEntry::toJson(detail::JsonWriter& writer) const {
+void ErrorEntry::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
-  char iso_buffer[detail::FormattingLimits::iso8601_buffer_size];
+  char iso_buffer[lessjson::FormattingLimits::iso8601_buffer_size];
   ebus::formatIso8601Fast(timestamp, iso_buffer);
   writer.writeField("timestamp", std::string_view(iso_buffer));
 

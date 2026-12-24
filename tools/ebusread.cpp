@@ -25,10 +25,10 @@
 #include <cstring>
 #include <ctime>
 #include <ebus/data_types.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/sequence.hpp>
 #include <fstream>
 #include <iostream>
+#include <lessjson/json_writer.hpp>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -176,7 +176,8 @@ void collect(uint8_t byte) {
       Telegram tel(sequence);
       if (json_output) {
         // The JsonWriter streams directly to the visitor.
-        JsonWriter writer([&](std::string_view s) { std::cout << s; }, pretty);
+        lessjson::JsonWriter writer([&](std::string_view s) { std::cout << s; },
+                                    pretty);
         tel.toJson(writer);
         std::cout << std::endl;
       } else if (tel.isValid()) {

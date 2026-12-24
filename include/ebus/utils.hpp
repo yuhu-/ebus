@@ -13,6 +13,9 @@
 #include <cstring>
 #include <initializer_list>
 #include <iterator>
+#include <lessjson/formatting.hpp>
+#include <lessjson/json_writer.hpp>
+#include <lessjson/num_utils.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -20,7 +23,6 @@
 #include <utility>
 #include <vector>
 
-#include "ebus/detail/json_writer.hpp"
 #include "ebus/detail/protocol_limits.hpp"
 #include "ebus/protocol_math.hpp"
 #include "ebus/types.hpp"  // For JsonChunkVisitor, ByteView
@@ -44,12 +46,12 @@ inline void updateMaxAtomic(std::atomic<T>& atomic_max, T value) {
  * the toJson(const JsonChunkVisitor&) pattern.
  */
 template <typename T,
-          typename = std::enable_if_t<detail::has_to_json<T>::value>>
+          typename = std::enable_if_t<lessjson::detail::has_to_json<T>::value>>
 std::string toJson(const T& obj, const size_t reserve, bool pretty = false) {
   std::string json;
   json.reserve(reserve);
-  detail::JsonWriter writer([&json](std::string_view s) { json.append(s); },
-                            pretty);
+  lessjson::JsonWriter writer([&json](std::string_view s) { json.append(s); },
+                              pretty);
   obj.toJson(writer);
   return json;
 }
@@ -101,81 +103,16 @@ using Sequence = SequenceImpl<detail::SequenceLimits::default_capacity>;
 
 // --- JSON Parsing Helpers ---
 
-/**
- * Finds a key safely by ensuring it is wrapped in quotes and followed by a
- * colon.
- */
-size_t findKey(std::string_view json, std::string_view key);
 std::string_view extract(std::string_view json, std::string_view key);
 std::string_view extractSub(std::string_view json, std::string_view key);
 
 /**
- * @brief Zero-allocation string-to-number converter.
- * Lenient: stops at the first non-numeric character. Returns 0 on error.
+ * @brief Zero-allocation string-to-number converters (lessjson).
+ * Re-exported for source compatibility; implementations live in
+ * <lessjson/num_utils.hpp>.
  */
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
-inline T toNum(std::string_view s) {
-  if (s.empty() || s == "null") return 0;
-  T val = 0;
-  if constexpr (std::is_floating_point_v<T>) {
-    // Fallback for environments (like ESP32-C3) missing floating-point
-    // std::from_chars.
-    char buf[64];
-    const size_t len = (s.size() < sizeof(buf)) ? s.size() : sizeof(buf) - 1;
-    std::memcpy(buf, s.data(), len);
-    buf[len] = '\0';
-    char* end;
-    if constexpr (std::is_same_v<T, float>)
-      val = std::strtof(buf, &end);
-    else
-      val = static_cast<T>(std::strtod(buf, &end));
-  } else {
-    std::string_view sv = s;
-    int base = (sv.size() > 2 && sv[0] == '0' && (sv[1] == 'x' || sv[1] == 'X'))
-                   ? 16
-                   : 10;
-    if (base == 16) {
-      sv.remove_prefix(2);
-    }
-    std::from_chars(sv.data(), sv.data() + sv.size(), val, base);
-  }
-  return val;
-}
-
-/**
- * @brief Strict string-to-number converter.
- * @return std::optional containing the value if the entire string was numeric,
- *         otherwise nullopt.
- */
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
-inline std::optional<T> toNumStrict(std::string_view s) {
-  if (s.empty() || s == "null") return std::nullopt;
-  T val = 0;
-
-  if constexpr (!std::is_floating_point_v<T>) {
-    std::string_view sv = s;
-    int base = 10;
-    if (sv.size() > 2 && sv[0] == '0' && (sv[1] == 'x' || sv[1] == 'X')) {
-      sv.remove_prefix(2);
-      base = 16;
-    }
-    auto [ptr, ec] =
-        std::from_chars(sv.data(), sv.data() + sv.size(), val, base);
-    if (ec != std::errc{} || ptr != sv.data() + sv.size()) return std::nullopt;
-    return val;
-  }
-  // Floats: strtod with full-consumption check (from_chars lacks FP on
-  // ESP32, hence no from_chars path). Rejects trailing garbage, inf/nan,
-  // and inputs too long to validate exactly.
-  char buf[64];
-  if (s.size() >= sizeof(buf)) return std::nullopt;
-  std::memcpy(buf, s.data(), s.size());
-  buf[s.size()] = '\0';
-  char* end = nullptr;
-  const double d = std::strtod(buf, &end);
-  if (end != buf + s.size() || !std::isfinite(d)) return std::nullopt;
-  return static_cast<T>(d);
-}
+using lessjson::toNum;
+using lessjson::toNumStrict;
 
 /**
  * @brief Returns the current system wall-clock time in milliseconds since
@@ -266,17 +203,12 @@ inline std::vector<uint8_t> toVector(ByteView data) {
 }
 
 /**
- * @brief Fast ISO8601 formatter for embedded targets.
- * Converts milliseconds since epoch to "YYYY-MM-DDTHH:MM:SS.mmmZ".
- * Zero-allocation and avoids heavy printf/strftime.
+ * @brief Fast ISO8601 formatter and float formatter (lessjson).
+ * Re-exported for source compatibility; implementations live in
+ * <lessjson/formatting.hpp>.
  */
-void formatIso8601Fast(uint64_t ms_since_epoch, char* out);
-
-/**
- * @brief Formats a float to a buffer with scientific/fixed switching.
- */
-char* formatFloat(float value, int precision, char* buffer, size_t buffer_size,
-                  float lower_threshold, float upper_threshold);
+using lessjson::formatFloat;
+using lessjson::formatIso8601Fast;
 
 /**
  * Helper to frame a master telegram with CRC from a ByteView.

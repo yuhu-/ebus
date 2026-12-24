@@ -199,7 +199,7 @@ void Reactor::fetchTraceHistory(
 void Reactor::fetchTraceHistory(const JsonChunkVisitor& visitor,
                                 bool pretty) const {
   if (visitor) {
-    detail::JsonWriter writer(visitor, pretty);
+    lessjson::JsonWriter writer(visitor, pretty);
     auto scope = writer.arrayScope();
     trace_buffer_.forEach(
         [&](const BusEventInfo& info) { writer.writeValue(info); });
@@ -213,7 +213,7 @@ void Reactor::fetchErrors(
 
 void Reactor::fetchErrors(const JsonChunkVisitor& visitor, bool pretty) const {
   if (visitor) {
-    detail::JsonWriter writer(visitor, pretty);
+    lessjson::JsonWriter writer(visitor, pretty);
     auto scope = writer.arrayScope();
     error_buffer_.forEach(
         [&](const ErrorEntry& entry) { writer.writeValue(entry); });

@@ -6,10 +6,10 @@
 #include <ebus/controller.hpp>
 #include <ebus/detail/config_validator.hpp>
 #include <ebus/detail/delegate.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
 #include <ebus/priority.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 
 #if EBUS_SIMULATION
 #include <ebus/virtual_bus.hpp>
@@ -533,7 +533,7 @@ void Controller::fetchMetrics(
 void Controller::fetchMetrics(const JsonChunkVisitor& visitor) const {
   if (impl_->configured_.load() && visitor) {
     impl_->bus_monitor_->fetchMetrics([&](const Metrics& m) {
-      detail::JsonWriter writer(visitor);
+      lessjson::JsonWriter writer(visitor);
       m.toJson(writer);
     });
   }
@@ -549,7 +549,7 @@ void Controller::fetchUtilizationHistory(
 void Controller::fetchUtilizationHistory(
     const JsonChunkVisitor& visitor) const {
   if (impl_->configured_.load() && visitor) {
-    detail::JsonWriter writer(visitor);
+    lessjson::JsonWriter writer(visitor);
     auto scope = writer.arrayScope();
     impl_->bus_monitor_->fetchUtilizationHistory(
         [&](float val) { writer.writeValueFloat(val); });

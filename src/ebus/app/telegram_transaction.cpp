@@ -7,8 +7,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <lessjson/json_writer.hpp>
 
-#include "ebus/detail/json_writer.hpp"
 #include "ebus/utils.hpp"
 
 namespace ebus::detail {

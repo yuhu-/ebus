@@ -50,8 +50,15 @@ endif()
 # Utils
 set(UTILS_SOURCES
     utils/utils.cpp
-    utils/json_reader.cpp
-    utils/json_writer.cpp
+)
+
+# Vendored lessjson snapshot (upstream: yuhu-/lessjson; re-vendor steps in
+# doc/private/separate_json.md). Sources live outside src/ebus/ so the tree
+# mirrors the upstream layout; PlatformIO picks them up via its src/ glob.
+set(LESSJSON_SOURCES
+    ../lessjson/formatting.cpp
+    ../lessjson/json_reader.cpp
+    ../lessjson/json_writer.cpp
 )
 
 set(SOURCES
@@ -60,6 +67,7 @@ set(SOURCES
     ${MODELS_SOURCES}
     ${PLATFORM_SOURCES}
     ${UTILS_SOURCES}
+    ${LESSJSON_SOURCES}
 )
 
 add_library(ebus ${SOURCES})

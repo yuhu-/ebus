@@ -14,10 +14,6 @@
 #include "ebus/detail/protocol_limits.hpp"
 #include "ebus/types.hpp"
 
-namespace ebus::detail {
-class JsonWriter;  // Forward declaration
-}
-
 namespace ebus {
 
 /**
@@ -49,7 +45,7 @@ struct BusEventInfo {
   uint8_t lock_counter = 0;
   Clock::time_point timestamp = {};
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -82,7 +78,7 @@ struct ProtocolInfo {
   ByteView master_view;
   ByteView slave_view;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -101,7 +97,7 @@ struct ReactiveInfo {
   ByteView master_view;
   Sequence& slave_response;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**

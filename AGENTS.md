@@ -19,6 +19,22 @@ Tests only build with `EBUS_SIMULATION=ON`; CI (`.github/workflows/build.yml`)
 runs the same sequence. Requires CMake ≥3.16. Embedding consumers set
 `EBUS_BUILD_TOOLS=OFF` to skip host utilities.
 
+## Vendored lessjson
+
+JSON support comes from the vendored [lessjson](https://github.com/yuhu-/lessjson)
+snapshot: `include/lessjson/` (public headers) and `src/lessjson/` (sources,
+wired into the build via `LESSJSON_SOURCES` in `src/ebus/CMakeLists.txt`).
+
+- **Never edit the snapshot in this repository.** Changes go to the lessjson
+  repository first and are then re-copied byte-for-byte (procedure in
+  [CONTRIBUTING.md](CONTRIBUTING.md)).
+- `include/ebus/detail/json_reader.hpp` and `json_writer.hpp` are deprecated
+  re-export shims kept for consumers that have not migrated yet; new code
+  includes `<lessjson/json_reader.hpp>` / `<lessjson/json_writer.hpp>` and
+  uses the `lessjson::` namespace directly. The shims and the re-export
+  aliases (`ebus::detail::JsonWriter`, `ebus::formatFloat`, …) are removed
+  once all consumers have migrated.
+
 ## Implementation Constraints
 
 - Use C++17.

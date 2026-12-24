@@ -4,13 +4,13 @@
  */
 
 #include <ebus/callbacks.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/sequence.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 
 namespace ebus {
 
-void BusEventInfo::toJson(detail::JsonWriter& writer) const {
+void BusEventInfo::toJson(lessjson::JsonWriter& writer) const {
   // Convert steady_clock to system_clock (approximation for external logs)
   auto wall_time =
       std::chrono::system_clock::now() +
@@ -29,7 +29,7 @@ void BusEventInfo::toJson(detail::JsonWriter& writer) const {
                        .count());
 }
 
-void ProtocolInfo::toJson(detail::JsonWriter& writer) const {
+void ProtocolInfo::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("is_error", is_error);
   writer.writeField("level", toString(level));
@@ -53,7 +53,7 @@ void ProtocolInfo::toJson(detail::JsonWriter& writer) const {
   writer.writeHexField("slave", slave_view);
 }
 
-void ReactiveInfo::toJson(detail::JsonWriter& writer) const {
+void ReactiveInfo::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("session_id", session_id);
   writer.writeHexField("master", master_view);

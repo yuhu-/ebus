@@ -11,10 +11,6 @@
 
 #include "ebus/types.hpp"
 
-namespace ebus::detail {
-class JsonWriter;  // Forward declaration
-}
-
 namespace ebus {
 
 /**
@@ -39,7 +35,7 @@ struct DeviceInfo {
   // Statistics
   uint32_t frequency = 0;  // Total messages observed from this device
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**

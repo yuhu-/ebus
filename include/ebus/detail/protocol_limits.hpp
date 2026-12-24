@@ -375,22 +375,9 @@ inline constexpr size_t max_items = EBUS_POLL_MAX_ITEMS;
 static_assert(max_items >= 1, "Poll max items must be at least 1");
 }  // namespace PollLimits
 
-// --- Formatting Limits ---
-namespace FormattingLimits {
-inline constexpr float float_lower_threshold = 1e-6f;
-inline constexpr float float_upper_threshold = 1e10f;
-inline constexpr size_t iso8601_buffer_size = 26;
-inline constexpr int default_precision = 2;
-inline constexpr int detailed_precision = 4;
-}  // namespace FormattingLimits
-
-// --- JSON Processing Limits ---
-namespace JsonLimits {
-inline constexpr size_t max_recursion_depth = 32;
-inline constexpr int indent_spaces = 2;
-inline constexpr size_t writer_buffer_size = 128;
-inline constexpr size_t formatting_buffer_size = 64;
-}  // namespace JsonLimits
+// JSON/formatting limits moved to <lessjson/limits.hpp> (lessjson::JsonLimits,
+// lessjson::FormattingLimits); ebus::detail aliases live in the deprecated
+// <ebus/detail/json_writer.hpp> shim.
 
 // --- Logger Limits ---
 namespace LoggerLimits {

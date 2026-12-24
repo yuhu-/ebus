@@ -16,10 +16,6 @@ namespace ebus::detail {
 class BusMonitor;
 }
 
-namespace ebus::detail {
-class JsonWriter;  // Forward declaration
-}
-
 namespace ebus {
 
 /**
@@ -34,7 +30,7 @@ struct ThreadStatus {
   int32_t stack_size = -1;
   int32_t stack_free = -1;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -49,7 +45,7 @@ struct QueueStatus {
   size_t capacity = 0;
   size_t max_size = 0;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -77,7 +73,7 @@ struct ReactorStatus {
   uint32_t bus_queue_dropped = 0;
   uint32_t max_loop_cycle_us = 0;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -90,7 +86,7 @@ struct BusStatus {
   ThreadStatus bus_thread;
   ThreadStatus syn_thread;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -103,7 +99,7 @@ struct BusHandlerStatus {
   HandlerState handler_state = HandlerState::passive_receive_master;
   RequestState request_state = RequestState::observe;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -114,7 +110,7 @@ struct SchedulerStatus {
   explicit SchedulerStatus(QueueStatus q) : queue(std::move(q)) {}
   QueueStatus queue;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -135,7 +131,7 @@ struct ClientStatus {
   bool write_capable = false;
   size_t outbound_buffer_usage = 0;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -159,7 +155,7 @@ struct ClientManagerStatus {
   FixedString<48> last_error;
   StaticVector<ClientStatus, detail::ClientManagerLimits::max_clients> clients;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -170,7 +166,7 @@ struct DeviceManagerStatus {
   size_t unknown_count = 0;
   size_t device_capacity = 0;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -189,7 +185,7 @@ struct DeviceScannerStatus {
   size_t quarantined_scans = 0;
   uint32_t failure_resets = 0;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -203,7 +199,7 @@ struct PollManagerStatus {
   size_t max_item_count = 0;
   size_t poll_capacity = 0;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -216,7 +212,7 @@ struct SystemResources {
   StaticVector<ThreadStatus, 8> threads;
   StaticVector<QueueStatus, 16> queues;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
@@ -233,7 +229,7 @@ struct ServiceStatus {
   DeviceScannerStatus device_scanner;
   PollManagerStatus poll_manager;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**

@@ -7,10 +7,10 @@
 
 #include <algorithm>
 #include <chrono>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
 #include <ebus/status.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 
 namespace ebus::detail {
 
@@ -389,7 +389,7 @@ namespace ebus {
 
 // --- Metrics Implementations ---
 
-void MetricValues::toJson(detail::JsonWriter& writer) const {
+void MetricValues::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   float mean_us = (count > 0) ? static_cast<float>(sum_us) / count : 0.0f;
   writer.writeField("last_us", last_us);
@@ -435,7 +435,7 @@ void metrics::HandlerMetrics::reset() {
   active_data = {};
 }
 
-void metrics::HandlerMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::HandlerMetrics::toJson(lessjson::JsonWriter& writer) const {
   uint32_t m_total = messages_passive + messages_active + messages_reactive;
   uint32_t e_total = error_passive + error_reactive + error_active;
 
@@ -536,7 +536,7 @@ void metrics::LastContest::reset() {
   valid = false;
 }
 
-void metrics::LastContest::toJson(detail::JsonWriter& writer) const {
+void metrics::LastContest::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("won", won);
   writer.writeHexField("ours", ByteView(&ours, 1));
@@ -545,7 +545,7 @@ void metrics::LastContest::toJson(detail::JsonWriter& writer) const {
   writer.writeField("valid", valid);
 }
 
-void metrics::RequestMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::RequestMetrics::toJson(lessjson::JsonWriter& writer) const {
   uint32_t attempts =
       won_total + lost_total + collisions + arbitration_errors + first_syn;
   float cont_rate =
@@ -592,7 +592,7 @@ void metrics::BusMetrics::reset() {
   loop_cycle = {};
 }
 
-void metrics::BusMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::BusMetrics::toJson(lessjson::JsonWriter& writer) const {
   // Note: we'd need total_low_bits_ here for perfect accuracy, but uptime_us
   // and the other timing samples provide sufficient operational context.
   // BusMonitor::getBusUtilization() provides the real-time calculated value.
@@ -627,7 +627,7 @@ void metrics::DeviceMetrics::reset() {
   identified_devices = 0;
 }
 
-void metrics::DeviceMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::DeviceMetrics::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("unknown_devices", unknown_devices);
   writer.writeField("identified_devices", identified_devices);
@@ -643,7 +643,7 @@ void metrics::ReactorMetrics::reset() {
   max_loop_cycle_us = 0;
 }
 
-void metrics::ReactorMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::ReactorMetrics::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("max_signal_queue_size", max_signal_queue_size);
   writer.writeField("signal_queue_dropped", signal_queue_dropped);
@@ -671,7 +671,7 @@ void metrics::SchedulerMetrics::reset() {
   fail_fatal = 0;
 }
 
-void metrics::SchedulerMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::SchedulerMetrics::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("consecutive_failures", consecutive_failures);
   writer.writeField("breaker_trips", breaker_trips);
@@ -683,14 +683,14 @@ void metrics::SchedulerMetrics::toJson(detail::JsonWriter& writer) const {
   writer.writeField("fail_fatal", fail_fatal);
 }
 
-void metrics::ClientManagerMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::ClientManagerMetrics::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("max_bus_queue_size", max_bus_queue_size);
   writer.writeField("bus_queue_dropped", bus_queue_dropped);
   writer.writeField("loop_iterations", loop_iterations);
 }
 
-void metrics::SystemMetrics::toJson(detail::JsonWriter& writer) const {
+void metrics::SystemMetrics::toJson(lessjson::JsonWriter& writer) const {
   // Pre-calculate rates for the composite Quality score
   uint32_t m_total = handler.messages_passive + handler.messages_active +
                      handler.messages_reactive;
@@ -759,7 +759,7 @@ void metrics::SystemMetrics::toJson(detail::JsonWriter& writer) const {
 
 // --- Status Implementations ---
 
-void ThreadStatus::toJson(detail::JsonWriter& writer) const {
+void ThreadStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   if (name.empty()) {
     writer.writeField("name", "unknown");
@@ -774,7 +774,7 @@ void ThreadStatus::toJson(detail::JsonWriter& writer) const {
   }
 }
 
-void QueueStatus::toJson(detail::JsonWriter& writer) const {
+void QueueStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("name", name);
   writer.writeField("size", size);
@@ -782,7 +782,7 @@ void QueueStatus::toJson(detail::JsonWriter& writer) const {
   writer.writeField("max_size", max_size);
 }
 
-void ReactorStatus::toJson(detail::JsonWriter& writer) const {
+void ReactorStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("thread", thread);
   writer.writeField("signal_queue", signal_queue);
@@ -794,7 +794,7 @@ void ReactorStatus::toJson(detail::JsonWriter& writer) const {
   writer.writeField("max_loop_cycle_us", max_loop_cycle_us);
 }
 
-void BusStatus::toJson(detail::JsonWriter& writer) const {
+void BusStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("bus_thread", bus_thread);
   if (!syn_thread.name.empty()) {
@@ -802,18 +802,18 @@ void BusStatus::toJson(detail::JsonWriter& writer) const {
   }
 }
 
-void BusHandlerStatus::toJson(detail::JsonWriter& writer) const {
+void BusHandlerStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("handler_state", ebus::toString(handler_state));
   writer.writeField("request_state", ebus::toString(request_state));
 }
 
-void SchedulerStatus::toJson(detail::JsonWriter& writer) const {
+void SchedulerStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("queue", queue);
 }
 
-void ClientStatus::toJson(detail::JsonWriter& writer) const {
+void ClientStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("fd", fd);
   writer.writeField("type", type);
@@ -822,7 +822,7 @@ void ClientStatus::toJson(detail::JsonWriter& writer) const {
   writer.writeField("outbound_buffer_usage", outbound_buffer_usage);
 }
 
-void ClientManagerStatus::toJson(detail::JsonWriter& writer) const {
+void ClientManagerStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("thread", thread);
   writer.writeField("bus_queue", bus_queue);
@@ -839,14 +839,14 @@ void ClientManagerStatus::toJson(detail::JsonWriter& writer) const {
   }
 }
 
-void DeviceManagerStatus::toJson(detail::JsonWriter& writer) const {
+void DeviceManagerStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("identified_count", identified_count);
   writer.writeField("device_capacity", device_capacity);
   writer.writeField("unknown_count", unknown_count);
 }
 
-void DeviceScannerStatus::toJson(detail::JsonWriter& writer) const {
+void DeviceScannerStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("is_scanning", is_scanning);
   writer.writeField("full_scan_active", full_scan_active);
@@ -859,14 +859,14 @@ void DeviceScannerStatus::toJson(detail::JsonWriter& writer) const {
   writer.writeField("failure_resets", failure_resets);
 }
 
-void PollManagerStatus::toJson(detail::JsonWriter& writer) const {
+void PollManagerStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("item_count", item_count);
   writer.writeField("max_item_count", max_item_count);
   writer.writeField("poll_capacity", poll_capacity);
 }
 
-void SystemResources::toJson(detail::JsonWriter& writer) const {
+void SystemResources::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("last_update_timestamp_ms", last_update_timestamp_ms);
   writer.writeField("is_configured", is_configured);
@@ -881,7 +881,7 @@ void SystemResources::toJson(detail::JsonWriter& writer) const {
   }
 }
 
-void ServiceStatus::toJson(detail::JsonWriter& writer) const {
+void ServiceStatus::toJson(lessjson::JsonWriter& writer) const {
   auto scope = writer.objectScope();
   writer.writeField("last_update_timestamp_ms", last_update_timestamp_ms);
   writer.writeField("reactor", reactor);
@@ -899,7 +899,7 @@ void serializeServiceStatus(const JsonChunkVisitor& visitor,
                             detail::BusMonitor* bus_monitor, bool pretty) {
   if (!visitor) return;
 
-  detail::JsonWriter writer(visitor, pretty);
+  lessjson::JsonWriter writer(visitor, pretty);
   auto scope = writer.objectScope();
   writer.writeField("last_update_timestamp_ms",
                     status.last_update_timestamp_ms);

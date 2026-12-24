@@ -17,10 +17,6 @@
 #include "ebus/sequence.hpp"
 #include "ebus/types.hpp"
 
-namespace ebus::detail {
-class JsonWriter;  // Forward declaration
-}
-
 namespace ebus {
 
 enum class Endian { little, big };
@@ -143,7 +139,7 @@ struct DataTypeInfoBase {
 struct DataTypeInfo : DataTypeInfoBase {
   float factor = 1.0f;
 
-  void toJson(detail::JsonWriter& writer) const;
+  void toJson(lessjson::JsonWriter& writer) const;
 };
 
 /**
