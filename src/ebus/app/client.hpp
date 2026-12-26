@@ -65,6 +65,10 @@ class AbstractClient {
   // a stale stash would otherwise corrupt the next session on this
   // client with a dead request's QQ).
   virtual void discardPeekedByte() = 0;
+  // Returns true (and clears the flag) if the latest incoming stream bytes
+  // included an explicit arbitration start/reset command that must not be
+  // pumped as a continuation byte.
+  virtual bool consumeStartRequested() { return false; }
 
   // Logic to determine if the client wants to continue sending after a byte
   virtual BridgeAction onBusByte(const BusEventInfo& info,
@@ -172,6 +176,7 @@ class EnhancedClient : public AbstractClient {
   bool popPendingIncomingData(uint8_t& out) override;
   bool peekPendingIncomingData(uint8_t& out) override;
   void discardPeekedByte() override;
+  bool consumeStartRequested() override;
 
   BridgeAction onBusByte(const BusEventInfo& info,
                          bool waiting_for_echo) override;
@@ -192,6 +197,7 @@ class EnhancedClient : public AbstractClient {
   // like the queue itself.
   bool peeked_valid_ = false;
   uint8_t peeked_byte_ = 0;
+  bool start_requested_ = false;
 
   void createEnhancedResponse(enhanced::Response res, uint8_t val);
 };

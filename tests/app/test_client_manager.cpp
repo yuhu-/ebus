@@ -270,6 +270,172 @@ TEST_CASE("ClientManager Enhanced Active Sending") {
   bus.stop();
 }
 
+TEST_CASE("ClientManager enhanced client ends session on SYN and re-arbitrates",
+          "[app][client][enhanced]") {
+  Request request;
+  request.setLockCounter(1);
+  request.reset();
+
+  ebus::BusConfig config;
+  ebus::RuntimeConfig runtime{};
+  runtime.address = 0x01;
+
+  BusMonitor bus_monitor;
+  platform::Bus bus(config, runtime, &request, &bus_monitor);
+  Handler handler(runtime.address, &bus, &request, &bus_monitor);
+  BusHandler bus_handler(&request, &handler);
+  bus.addBusEventListener(Delegate<void(const BusEvent&)>::bind<
+                          BusHandler, &BusHandler::onBusEvent>(&bus_handler));
+
+  ClientManager manager(&bus, &bus_handler, &request, &bus_monitor);
+  manager.setSessionTimeout(10000);
+  manager.setTransmitTimeout(10000);
+  manager.setMaxSessionAge(10000);
+
+  int sv[2];
+  REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+  REQUIRE(manager.addClient(std::make_unique<platform::Socket>(sv[0]),
+                            ebus::ClientType::enhanced));
+
+  bus.start();
+  manager.start();
+
+  uint8_t start_qq[2];
+  ebus::detail::enhanced::Protocol::encode(
+      static_cast<uint8_t>(ebus::detail::enhanced::Command::start), 0x31,
+      start_qq);
+  uint8_t send_dest[2];
+  ebus::detail::enhanced::Protocol::encode(
+      static_cast<uint8_t>(ebus::detail::enhanced::Command::send), 0x15,
+      send_dest);
+
+  // First session: win arbitration, send 0x15, receive its echo.
+  REQUIRE(send(sv[1], start_qq, 2, 0) == 2);
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(waitFor([&] { return request.busRequestPending(); }));
+  bus.writeByte(ebus::Symbols::syn);
+
+  uint8_t resp[2]{};
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc6);
+  CHECK(resp[1] == 0xaa);
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc8);
+  CHECK(resp[1] == 0xb1);
+
+  REQUIRE(send(sv[1], send_dest, 2, 0) == 2);
+  uint8_t short_echo = 0;
+  REQUIRE(readFromSocket(sv[1], &short_echo, 1));
+  CHECK(short_echo == 0x15);
+  REQUIRE(manager.isSessionActive());
+
+  // Boiler terminates with SYN instead of replying: session must end.
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc6);
+  CHECK(resp[1] == 0xaa);
+  REQUIRE(waitFor([&] { return !manager.isSessionActive(); }));
+
+  // Immediate follow-up START must arbitrate and report STARTED (not d31).
+  REQUIRE(send(sv[1], start_qq, 2, 0) == 2);
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(waitFor([&] { return request.busRequestPending(); }));
+  bus.writeByte(ebus::Symbols::syn);
+
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc6);
+  CHECK(resp[1] == 0xaa);
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc8);
+  CHECK(resp[1] == 0xb1);
+
+  manager.stop();
+  bus.stop();
+  close(sv[1]);
+}
+
+TEST_CASE("ClientManager enhanced START in transmit forces re-arbitration",
+          "[app][client][enhanced]") {
+  Request request;
+  request.setLockCounter(0);
+  request.reset();
+
+  ebus::BusConfig config;
+  ebus::RuntimeConfig runtime{};
+  runtime.address = 0x01;
+
+  BusMonitor bus_monitor;
+  platform::Bus bus(config, runtime, &request, &bus_monitor);
+  Handler handler(runtime.address, &bus, &request, &bus_monitor);
+  BusHandler bus_handler(&request, &handler);
+  bus.addBusEventListener(Delegate<void(const BusEvent&)>::bind<
+                          BusHandler, &BusHandler::onBusEvent>(&bus_handler));
+
+  ClientManager manager(&bus, &bus_handler, &request, &bus_monitor);
+  manager.setSessionTimeout(10000);
+  manager.setTransmitTimeout(10000);
+  manager.setMaxSessionAge(10000);
+
+  int sv[2];
+  REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+  REQUIRE(manager.addClient(std::make_unique<platform::Socket>(sv[0]),
+                            ebus::ClientType::enhanced));
+
+  bus.start();
+  manager.start();
+
+  uint8_t start_qq[2];
+  ebus::detail::enhanced::Protocol::encode(
+      static_cast<uint8_t>(ebus::detail::enhanced::Command::start), 0x31,
+      start_qq);
+
+  // Enter SessionState::transmit with empty queue (no SYN yet).
+  REQUIRE(send(sv[1], start_qq, 2, 0) == 2);
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(waitFor([&] { return request.busRequestPending(); }));
+  bus.writeByte(ebus::Symbols::syn);
+  uint8_t resp[2]{};
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc6);
+  CHECK(resp[1] == 0xaa);
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc8);
+  CHECK(resp[1] == 0xb1);
+  REQUIRE(manager.isSessionActive());
+
+  // Sending START again while in transmit must re-arbitrate, never blind-write.
+  int probe_key = 0;
+  platform::VirtualLine::get().attach(&probe_key);
+  platform::VirtualLine::get().clear();
+  REQUIRE(send(sv[1], start_qq, 2, 0) == 2);
+  platform::sleepMilli(25);
+  uint8_t stray = 0;
+  CHECK_FALSE(platform::VirtualLine::get().read(&probe_key, stray, 0));
+  platform::VirtualLine::get().detach(&probe_key);
+
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(waitFor([&] { return request.busRequestPending(); }));
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc6);
+  CHECK(resp[1] == 0xaa);
+  REQUIRE(readFromSocket(sv[1], resp, 2));
+  CHECK(resp[0] == 0xc8);
+  CHECK(resp[1] == 0xb1);
+
+  // START SYN must cleanly stop the active session.
+  uint8_t start_syn[2];
+  ebus::detail::enhanced::Protocol::encode(
+      static_cast<uint8_t>(ebus::detail::enhanced::Command::start),
+      ebus::Symbols::syn, start_syn);
+  REQUIRE(send(sv[1], start_syn, 2, 0) == 2);
+  REQUIRE(waitFor([&] { return !manager.isSessionActive(); }));
+
+  manager.stop();
+  bus.stop();
+  close(sv[1]);
+}
+
 TEST_CASE("ClientManager Watchdog Timeout") {
   Request req;
   req.setLockCounter(0);
@@ -342,15 +508,18 @@ TEST_CASE("ClientManager absolute session lifetime caps retry-fed zombies",
 
   REQUIRE(waitFor([&] { return req.busRequestPending(); }));
 
-  // Storm: SYN traffic refreshes the idle timeout continuously (the live
-  // failure: bus events + pumped bytes kept a dead session alive until
-  // the peer gave up). The absolute cap must still fire.
+  // Win arbitration into transmit, then storm non-SYN traffic so the idle
+  // timeout refreshes continuously (a SYN now properly ends transmit/response
+  // sessions). Only the absolute cap may kill the session.
+  bus.writeByte(ebus::Symbols::syn);
+  REQUIRE(waitFor(
+      [&] { return req.getResult() == ebus::RequestResult::first_won; }));
   for (int i = 0; i < 10; ++i) {
-    bus.writeByte(ebus::Symbols::syn);
+    bus.writeByte(0x55);
     platform::sleepMilli(20);
   }
 
-  REQUIRE(waitFor([&] { return !req.busRequestPending(); }));
+  REQUIRE(waitFor([&] { return !manager.isSessionActive(); }));
   bus_monitor.fetchMetrics([&](const ebus::Metrics& m) {
     REQUIRE(m.request.session_timeouts == 1);
   });

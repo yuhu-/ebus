@@ -410,6 +410,7 @@ void ClientManager::processBusEventInfo(const BusEventInfo& info) {
       all_clients;
   std::shared_ptr<AbstractClient> active_sender;
   bool waiting_for_echo = false;
+  bool syn_ends_session = false;
 
   {
     platform::LockGuard<platform::Mutex> lock(mutex_);
@@ -417,6 +418,10 @@ void ClientManager::processBusEventInfo(const BusEventInfo& info) {
     active_sender = current_active_sender_;
     waiting_for_echo = session_state_ == SessionState::response;
     bool has_active_session = (session_state_ != SessionState::idle);
+    bool in_transmit_or_response = (session_state_ == SessionState::transmit ||
+                                    session_state_ == SessionState::response);
+    syn_ends_session =
+        in_transmit_or_response && info.result == RequestResult::observe_syn;
 
     // Snapshot all connected clients
     for (auto& client : regular_clients_)
@@ -426,8 +431,11 @@ void ClientManager::processBusEventInfo(const BusEventInfo& info) {
     for (auto& client : enhanced_clients_)
       if (client && client->isConnected()) all_clients.push_back(client);
 
-    // Reset session timeout if we have an active session
-    if (has_active_session) {
+    // Reset session timeout on active traffic; keep request state alive
+    // across SYN waits, but do not let idle SYN heartbeats mask a stuck
+    // transmit/response session.
+    if (has_active_session && (!in_transmit_or_response ||
+                               info.result != RequestResult::observe_syn)) {
       last_state_change_ = Clock::now();
     }
   }
@@ -437,7 +445,11 @@ void ClientManager::processBusEventInfo(const BusEventInfo& info) {
     BridgeAction action = BridgeAction::keep_active;
     action = active_sender->onBusByte(info, waiting_for_echo);
 
-    if (action != BridgeAction::keep_active) {
+    if (syn_ends_session) {
+      // A SYN terminates any in-progress telegram; force re-arbitration
+      // before the client can send again.
+      stopActiveSession(false);
+    } else if (action != BridgeAction::keep_active) {
       if (action == BridgeAction::stop_session) {
         if (bus_monitor_)
           bus_monitor_->updateRequest([](auto& m) { m.bus_request_blocked++; });
@@ -1026,15 +1038,30 @@ void ClientManager::handleSocketInput(
     if (bytes_read > 0) {
       client->handleIncomingStream(buffer, static_cast<size_t>(bytes_read));
 
+      const bool start_requested = client->consumeStartRequested();
+      const bool has_pending =
+          start_requested && client->hasPendingIncomingData();
       bool is_active_sender = false;
       bool is_transmit_state = false;
+      bool is_request_state = false;
       {
         platform::LockGuard<platform::Mutex> lock(mutex_);
         is_active_sender = (current_active_sender_ == client);
         is_transmit_state = (session_state_ == SessionState::transmit);
+        is_request_state = (session_state_ == SessionState::request);
       }
 
-      if (is_active_sender && is_transmit_state) {
+      if (start_requested) {
+        // Never pump an explicit START command as a continuation byte.
+        // Force a fresh arbitration session if this client was already
+        // in transmit/response (or sent START SYN).
+        if (is_active_sender && (!has_pending || !is_request_state)) {
+          stopActiveSession(false);
+        }
+        if (has_pending) {
+          tryStartSessionForClient(client);
+        }
+      } else if (is_active_sender && is_transmit_state) {
         trySendNextByte(client);
       } else {
         tryStartSessionForClient(client);

@@ -320,8 +320,11 @@ void EnhancedClient::handleIncomingStream(const uint8_t* data, size_t len) {
           }
           break;
         case enhanced::Command::start:
-          if (data_val == ebus::Symbols::syn && request_) {
-            request_->reset();
+          if (data_val == ebus::Symbols::syn) {
+            inbound_buffer_.clear();
+            peeked_valid_ = false;
+            start_requested_ = true;
+            if (request_) request_->reset();
           } else if (write_capable_) {
             // A START opens a new arbitration: any queued bytes are stale
             // ghosts of superseded attempts (defuse-withdrawn or garbled
@@ -336,6 +339,7 @@ void EnhancedClient::handleIncomingStream(const uint8_t* data, size_t len) {
             peeked_valid_ = false;
             inbound_buffer_.push(data_val);
             last_sent_byte_ = data_val;
+            start_requested_ = true;
             if (request_) request_->withdrawBusRequest();
           }
           break;
@@ -402,7 +406,15 @@ void EnhancedClient::discardPeekedByte() {
   peeked_valid_ = false;
 }
 
-BridgeAction EnhancedClient::onBusByte(const BusEventInfo& info, bool) {
+bool EnhancedClient::consumeStartRequested() {
+  platform::LockGuard<platform::Mutex> lock(io_mutex_);
+  const bool requested = start_requested_;
+  start_requested_ = false;
+  return requested;
+}
+
+BridgeAction EnhancedClient::onBusByte(const BusEventInfo& info,
+                                       bool waiting_for_echo) {
   if (!isConnected()) return BridgeAction::stop_session;
 
   // // ONE-SHOT SYN filter: Hide first SYN after requestBus() (spec: 5.1, 6.1)
@@ -449,7 +461,7 @@ BridgeAction EnhancedClient::onBusByte(const BusEventInfo& info, bool) {
         bool match = (byte == last_sent_byte_);
         lock.unlock();  // Release lock before calling createEnhancedResponse
         createEnhancedResponse(enhanced::Response::received, byte);
-        if (match) {
+        if (waiting_for_echo && match) {
           return BridgeAction::bypass_wait;
         }
         return BridgeAction::keep_active;
