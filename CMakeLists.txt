@@ -15,7 +15,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Check if building for POSIX
-if(UNIX AND NOT APPLE)
+if(UNIX)
     add_definitions(-DPOSIX)
     set(POSIX ON)
 endif()
