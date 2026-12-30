@@ -105,6 +105,7 @@ int main(int argc, char* argv[]) {
 
   // Configure ClientManager server
   config.runtime.network.enable_server = true;
+  config.runtime.network.enable_telegram_server = true;
   config.runtime.network.port_regular = plain_port;
   config.runtime.network.port_enhanced = enhanced_port;
   config.runtime.network.port_readonly = 3334;  // standard readonly port
