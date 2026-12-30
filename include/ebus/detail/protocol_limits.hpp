@@ -111,7 +111,7 @@ inline constexpr size_t telegram_client_stack_size =
 #endif
 
 #ifndef EBUS_TELEGRAM_CLIENT_PRIORITY
-inline constexpr uint8_t telegram_client_priority = default_priority;
+inline constexpr uint8_t telegram_client_priority = 9;
 #else
 inline constexpr uint8_t telegram_client_priority =
     EBUS_TELEGRAM_CLIENT_PRIORITY;
@@ -294,6 +294,26 @@ inline constexpr uint64_t stuck_intent_withdraw_ms = 500;
 // expiry closes the session (TCP close forces a clean peer restart).
 inline constexpr uint64_t max_session_age_ms = 5000;
 }  // namespace ClientManagerLimits
+
+// --- Telegram Client Layer ---
+// Bound Telegram request input, per-client buffers, and queued work.
+namespace TelegramRequestLimits {
+inline constexpr size_t max_hex_chars = 128;
+}  // namespace TelegramRequestLimits
+
+namespace TelegramClientLimits {
+#ifndef EBUS_TELEGRAM_MAX_CLIENTS
+inline constexpr size_t max_clients = 4;
+#else
+inline constexpr size_t max_clients = EBUS_TELEGRAM_MAX_CLIENTS;
+#endif
+static_assert(max_clients >= 1, "Telegram client capacity must be at least 1");
+
+inline constexpr size_t max_pending_per_client = 4;
+inline constexpr size_t max_pending = max_clients * max_pending_per_client;
+inline constexpr size_t max_output_bytes = 2048;
+inline constexpr size_t response_queue_capacity = max_pending * 2;
+}  // namespace TelegramClientLimits
 
 // --- Application Layer ---
 namespace ReactorLimits {

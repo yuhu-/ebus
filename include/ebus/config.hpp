@@ -33,6 +33,7 @@ struct RuntimeConfig {
 
   struct Network {
     bool enable_server = false;
+    bool enable_telegram_server = false;
     uint16_t port_regular = 3333;
     uint16_t port_readonly = 3334;
     uint16_t port_enhanced = 3335;

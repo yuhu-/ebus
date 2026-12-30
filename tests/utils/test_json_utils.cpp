@@ -31,6 +31,26 @@ TEST_CASE("JSON Utils: Serialization and Escaping", "[utils][json]") {
   }
 }
 
+TEST_CASE("RuntimeConfig roundtrips the telegram listener flag",
+          "[utils][json][config]") {
+  ebus::RuntimeConfig config;
+  config.network.enable_server = true;
+  config.network.enable_telegram_server = true;
+
+  std::string json;
+  {
+    JsonWriter writer([&](std::string_view chunk) {
+      json.append(chunk.data(), chunk.size());
+    });
+    config.toJson(writer);
+  }
+
+  REQUIRE(json.find("\"enable_telegram_server\":true") != std::string::npos);
+  const auto parsed = ebus::RuntimeConfig::fromJson(json);
+  REQUIRE(parsed.network.enable_server == true);
+  REQUIRE(parsed.network.enable_telegram_server == true);
+}
+
 TEST_CASE("JSON Utils: Streaming Writer", "[utils][json]") {
   std::string result;
   auto visitor = [&](std::string_view chunk) { result.append(chunk); };

@@ -40,6 +40,8 @@ set(EBUS_BUS_SYN_STACK_SIZE 2048 CACHE STRING "Stack size for Bus SYN thread")
 set(EBUS_BUS_SYN_PRIORITY 3 CACHE STRING "Priority for Bus SYN thread")
 set(EBUS_CLIENT_MANAGER_STACK_SIZE 4096 CACHE STRING "Stack size for Client Manager thread")
 set(EBUS_CLIENT_MANAGER_PRIORITY 12 CACHE STRING "Priority for Client Manager thread")
+set(EBUS_TELEGRAM_CLIENT_STACK_SIZE 4096 CACHE STRING "Stack size for Telegram Clients thread")
+set(EBUS_TELEGRAM_CLIENT_PRIORITY 9 CACHE STRING "Priority for Telegram Clients thread")
 # Diagnostics Layer
 set(EBUS_UTILIZATION_HISTORY_SIZE 64 CACHE STRING "Number of utilization entries to keep in memory")
 set(EBUS_ERROR_HISTORY_SIZE 60 CACHE STRING "Number of error entries to keep in memory")
@@ -47,6 +49,7 @@ set(EBUS_TRACE_HISTORY_SIZE 100 CACHE STRING "Number of trace events to keep in 
 # ClientManager Layer
 set(EBUS_CLIENT_BUS_QUEUE_SIZE 16 CACHE STRING "Size of the client bus event queue")
 set(EBUS_MAX_CLIENTS 4 CACHE STRING "Maximum number of network bridge clients")
+set(EBUS_TELEGRAM_MAX_CLIENTS 4 CACHE STRING "Maximum number of telegram tcp clients")
 # Application Layer
 set(EBUS_SIGNAL_QUEUE_SIZE 16 CACHE STRING "Size of the reactor signal queue")
 set(EBUS_PROTOCOL_QUEUE_SIZE 8 CACHE STRING "Size of the protocol event queue")
@@ -83,6 +86,8 @@ add_compile_definitions(
     EBUS_BUS_SYN_PRIORITY=${EBUS_BUS_SYN_PRIORITY}
     EBUS_CLIENT_MANAGER_STACK_SIZE=${EBUS_CLIENT_MANAGER_STACK_SIZE}
     EBUS_CLIENT_MANAGER_PRIORITY=${EBUS_CLIENT_MANAGER_PRIORITY}
+    EBUS_TELEGRAM_CLIENT_STACK_SIZE=${EBUS_TELEGRAM_CLIENT_STACK_SIZE}
+    EBUS_TELEGRAM_CLIENT_PRIORITY=${EBUS_TELEGRAM_CLIENT_PRIORITY}
     # Diagnostics Layer
     EBUS_UTILIZATION_HISTORY_SIZE=${EBUS_UTILIZATION_HISTORY_SIZE}
     EBUS_ERROR_HISTORY_SIZE=${EBUS_ERROR_HISTORY_SIZE}
@@ -90,6 +95,7 @@ add_compile_definitions(
     # Networking Layer
     EBUS_CLIENT_BUS_QUEUE_SIZE=${EBUS_CLIENT_BUS_QUEUE_SIZE}
     EBUS_MAX_CLIENTS=${EBUS_MAX_CLIENTS}
+    EBUS_TELEGRAM_MAX_CLIENTS=${EBUS_TELEGRAM_MAX_CLIENTS}
     # Application Layer
     EBUS_SIGNAL_QUEUE_SIZE=${EBUS_SIGNAL_QUEUE_SIZE}
     EBUS_PROTOCOL_QUEUE_SIZE=${EBUS_PROTOCOL_QUEUE_SIZE}

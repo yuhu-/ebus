@@ -125,7 +125,7 @@ bool Controller::start() {
   impl_->bus_->start();
   impl_->client_manager_->start(config_.runtime);
 
-  if (config_.runtime.network.enable_server) {
+  if (config_.runtime.network.enable_telegram_server) {
     impl_->telegram_client_ = std::make_unique<detail::TelegramClient>(
         config_.runtime.network.port_telegram,
         config_.runtime.network.session_timeout_ms, *this);

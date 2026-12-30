@@ -37,22 +37,29 @@ bool ConfigValidator::validate(const EbusConfig& config) {
   // 4. Network & Logging
   if (r.network.enable_server) {
     if (r.network.port_regular == 0 || r.network.port_readonly == 0 ||
-        r.network.port_enhanced == 0 || r.network.port_telegram == 0)
+        r.network.port_enhanced == 0)
       return false;
     if (r.network.port_regular == r.network.port_readonly ||
         r.network.port_regular == r.network.port_enhanced ||
-        r.network.port_regular == r.network.port_telegram ||
-        r.network.port_readonly == r.network.port_enhanced ||
-        r.network.port_readonly == r.network.port_telegram ||
-        r.network.port_enhanced == r.network.port_telegram)
+        r.network.port_readonly == r.network.port_enhanced)
       return false;
     if (r.network.keepalive_idle_sec == 0) return false;
     if (r.network.keepalive_interval_sec == 0) return false;
     if (r.network.keepalive_count == 0) return false;
-    if (r.network.session_timeout_ms == 0) return false;
     if (r.network.transmit_timeout_ms == 0) return false;
     if (r.network.outbound_buffer_size == 0) return false;
   }
+  if (r.network.enable_telegram_server) {
+    if (r.network.port_telegram == 0) return false;
+    if (r.network.enable_server &&
+        (r.network.port_telegram == r.network.port_regular ||
+         r.network.port_telegram == r.network.port_readonly ||
+         r.network.port_telegram == r.network.port_enhanced))
+      return false;
+  }
+  if ((r.network.enable_server || r.network.enable_telegram_server) &&
+      r.network.session_timeout_ms == 0)
+    return false;
 
   // 5. Platform Specifics
 #if defined(POSIX) && !EBUS_SIMULATION

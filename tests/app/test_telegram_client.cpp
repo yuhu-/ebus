@@ -53,6 +53,7 @@ bool readLine(int fd, std::string& out, int timeout_ms = 5000) {
 
 void configureTelegramNetwork(ebus::EbusConfig& config, uint16_t port) {
   config.runtime.network.enable_server = true;
+  config.runtime.network.enable_telegram_server = true;
   config.runtime.network.port_regular = port - 3;
   config.runtime.network.port_readonly = port - 2;
   config.runtime.network.port_enhanced = port - 1;
@@ -746,7 +747,8 @@ TEST_CASE("TelegramClient: runtime timeout update, status, and pending cap",
   // Each pending request is reported as expired before its close.
   int reported = 0;
   while (readLine(greedy_client, response, 1500)) {
-    REQUIRE(response.find("\"error\":\"session_timeout\"") != std::string::npos);
+    REQUIRE(response.find("\"error\":\"session_timeout\"") !=
+            std::string::npos);
     ++reported;
   }
   REQUIRE(reported > 0);

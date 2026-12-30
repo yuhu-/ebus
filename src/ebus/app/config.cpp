@@ -33,6 +33,7 @@ void RuntimeConfig::toJson(lessjson::JsonWriter& writer) const {
   {
     auto netScope = writer.objectScope("network");
     writer.writeField("enable_server", network.enable_server);
+    writer.writeField("enable_telegram_server", network.enable_telegram_server);
     writer.writeField("port_regular", network.port_regular);
     writer.writeField("port_readonly", network.port_readonly);
     writer.writeField("port_enhanced", network.port_enhanced);
@@ -148,6 +149,11 @@ bool RuntimeConfig::mergeFromJson(std::string_view json) {
           if (k == "enable_server") {
             inner.next();
             network.enable_server = inner.asBool();
+            return true;
+          }
+          if (k == "enable_telegram_server") {
+            inner.next();
+            network.enable_telegram_server = inner.asBool();
             return true;
           }
           if (k == "port_regular") {

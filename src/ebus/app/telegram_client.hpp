@@ -82,18 +82,12 @@ class TelegramClient {
                            size_t payload_capacity, size_t& payload_size);
 
  private:
-  static constexpr size_t max_clients = 4;
-  static constexpr size_t max_pending_per_client = 4;
-  static constexpr size_t max_pending = max_clients * max_pending_per_client;
-  static constexpr size_t max_line_bytes = max_telegram_request_hex_chars;
-  static constexpr size_t max_out_bytes = 2048;
-
   struct ClientState {
     int fd = -1;
     uint64_t client_id = 0;
-    char line[max_line_bytes + 2]{};
+    char line[TelegramRequestLimits::max_hex_chars + 2]{};
     size_t line_size = 0;
-    char out_buf[max_out_bytes]{};
+    char out_buf[TelegramClientLimits::max_output_bytes]{};
     size_t out_offset = 0;
     size_t out_size = 0;
   };
@@ -128,15 +122,17 @@ class TelegramClient {
   platform::WakeupSignal wakeup_signal_;
   std::unique_ptr<platform::Socket> listen_socket_;
   std::unique_ptr<platform::ServiceThread> worker_;
-  platform::Queue<Completion> response_queue_{max_pending * 2};
+  platform::Queue<Completion> response_queue_{
+      TelegramClientLimits::response_queue_capacity};
 
   // Protected by mutex_ (shared with Reactor thread in onProtocolInfo).
-  ebus::StaticVector<PendingRequest, max_pending> pending_;
+  ebus::StaticVector<PendingRequest, TelegramClientLimits::max_pending>
+      pending_;
   mutable platform::Mutex mutex_;
 
   // Owned exclusively by ioLoop() while worker_ is running (and stop() after
   // worker_->join()).
-  ebus::StaticVector<ClientState, max_clients> clients_;
+  ebus::StaticVector<ClientState, TelegramClientLimits::max_clients> clients_;
   uint64_t next_client_id_ = 1;
 };
 

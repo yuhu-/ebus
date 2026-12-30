@@ -15,8 +15,9 @@ namespace ebus::detail {
 TelegramRequestError parseTelegramRequestHex(std::string_view hex,
                                              uint8_t* payload, size_t capacity,
                                              size_t& payload_size) noexcept {
-  const HexDecodeResult decode_result = ebus::decodeHex(
-      hex, payload, capacity, payload_size, max_telegram_request_hex_chars);
+  const HexDecodeResult decode_result =
+      ebus::decodeHex(hex, payload, capacity, payload_size,
+                      TelegramRequestLimits::max_hex_chars);
   switch (decode_result) {
     case HexDecodeResult::success:
       break;

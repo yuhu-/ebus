@@ -81,7 +81,8 @@ void TelegramClient::stop() {
     listen_socket_.reset();
   }
 
-  ebus::StaticVector<uint32_t, max_pending> cancelled_sessions;
+  ebus::StaticVector<uint32_t, TelegramClientLimits::max_pending>
+      cancelled_sessions;
   {
     platform::LockGuard<platform::Mutex> lock(mutex_);
     for (const auto& entry : pending_) {
@@ -173,7 +174,8 @@ void TelegramClient::ioLoop() {
         int fd = -1;
         uint64_t client_id = 0;
       };
-      ebus::StaticVector<ClientRef, max_clients> active_clients;
+      ebus::StaticVector<ClientRef, TelegramClientLimits::max_clients>
+          active_clients;
       for (const auto& client : clients_) {
         active_clients.push_back(ClientRef{client.fd, client.client_id});
       }
@@ -201,7 +203,7 @@ void TelegramClient::acceptClient() {
   const int client_fd = listen_socket_->accept();
   if (client_fd < 0) return;
 
-  if (clients_.size() < max_clients) {
+  if (clients_.size() < TelegramClientLimits::max_clients) {
     ClientState client_state{};
     client_state.fd = client_fd;
     client_state.client_id = next_client_id_++;
@@ -228,7 +230,7 @@ void TelegramClient::processClientRead(int client_fd, uint64_t client_id) {
     return;
   }
 
-  char line[max_line_bytes + 1]{};
+  char line[TelegramRequestLimits::max_hex_chars + 1]{};
   bool line_overflow = false;
 
   for (ssize_t i = 0; i < received; ++i) {
@@ -241,7 +243,7 @@ void TelegramClient::processClientRead(int client_fd, uint64_t client_id) {
       if (len > 0 && state->line[len - 1] == '\r') {
         --len;
       }
-      if (len > max_line_bytes) {
+      if (len > TelegramRequestLimits::max_hex_chars) {
         line_overflow = true;
         break;
       }
@@ -250,7 +252,7 @@ void TelegramClient::processClientRead(int client_fd, uint64_t client_id) {
         std::memcpy(line, state->line, len);
         handleLine(client_fd, client_id, std::string_view(line, len));
       }
-    } else if (state->line_size > max_line_bytes) {
+    } else if (state->line_size > TelegramRequestLimits::max_hex_chars) {
       line_overflow = true;
       break;
     } else {
@@ -260,9 +262,10 @@ void TelegramClient::processClientRead(int client_fd, uint64_t client_id) {
 
   if (!line_overflow) {
     ClientState* state = findClient(client_fd, client_id);
-    if (state && (state->line_size > max_line_bytes + 1 ||
-                  (state->line_size == max_line_bytes + 1 &&
-                   state->line[max_line_bytes] != '\r'))) {
+    if (state &&
+        (state->line_size > TelegramRequestLimits::max_hex_chars + 1 ||
+         (state->line_size == TelegramRequestLimits::max_hex_chars + 1 &&
+          state->line[TelegramRequestLimits::max_hex_chars] != '\r'))) {
       line_overflow = true;
     }
   }
@@ -311,7 +314,7 @@ void TelegramClient::drainResponses() {
 
 void TelegramClient::handleLine(int client_fd, uint64_t client_id,
                                 std::string_view line) {
-  uint8_t payload[max_line_bytes / 2]{};
+  uint8_t payload[TelegramRequestLimits::max_hex_chars / 2]{};
   size_t payload_size = 0;
   const auto request_error =
       parseTelegramRequestHex(line, payload, sizeof(payload), payload_size);
@@ -330,7 +333,8 @@ void TelegramClient::handleLine(int client_fd, uint64_t client_id,
       if (entry.client_id == client_id) ++client_pending;
     }
 
-    if (client_pending < max_pending_per_client && !pending_.full()) {
+    if (client_pending < TelegramClientLimits::max_pending_per_client &&
+        !pending_.full()) {
       session_id = controller_.enqueue(ebus::priority::send,
                                        ByteView(payload, payload_size));
       if (session_id != 0) {
@@ -348,7 +352,8 @@ bool TelegramClient::parseHexLine(std::string_view line, uint8_t* payload,
                                   size_t payload_capacity,
                                   size_t& payload_size) {
   return ebus::decodeHex(line, payload, payload_capacity, payload_size,
-                         max_line_bytes) == ebus::HexDecodeResult::success;
+                         TelegramRequestLimits::max_hex_chars) ==
+         ebus::HexDecodeResult::success;
 }
 
 void TelegramClient::queueOrSend(int client_fd, uint64_t client_id,
@@ -432,7 +437,8 @@ void TelegramClient::closeClient(int client_fd, uint64_t client_id) {
   platform::close(it->fd);
   clients_.erase(it);
 
-  ebus::StaticVector<uint32_t, max_pending> cancelled_sessions;
+  ebus::StaticVector<uint32_t, TelegramClientLimits::max_pending>
+      cancelled_sessions;
   {
     platform::LockGuard<platform::Mutex> lock(mutex_);
     for (size_t i = 0; i < pending_.size();) {
@@ -459,10 +465,14 @@ void TelegramClient::cleanupExpiredSessions() {
     int fd = -1;
     uint64_t client_id = 0;
   };
-  ebus::StaticVector<uint32_t, max_pending> cancelled_sessions;
-  ebus::StaticVector<ClientRef, max_pending> expired_reports;
-  ebus::StaticVector<ClientRef, max_clients> expired_clients;
-  ebus::StaticVector<ClientRef, max_clients> clients_to_close;
+  ebus::StaticVector<uint32_t, TelegramClientLimits::max_pending>
+      cancelled_sessions;
+  ebus::StaticVector<ClientRef, TelegramClientLimits::max_pending>
+      expired_reports;
+  ebus::StaticVector<ClientRef, TelegramClientLimits::max_clients>
+      expired_clients;
+  ebus::StaticVector<ClientRef, TelegramClientLimits::max_clients>
+      clients_to_close;
 
   {
     platform::LockGuard<platform::Mutex> lock(mutex_);

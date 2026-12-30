@@ -5,11 +5,10 @@
 
 #pragma once
 
+#include "ebus/detail/protocol_limits.hpp"
 #include "ebus/types.hpp"
 
 namespace ebus::detail {
-
-inline constexpr size_t max_telegram_request_hex_chars = 128;
 
 enum class TelegramRequestError : uint8_t {
   none,

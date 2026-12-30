@@ -63,7 +63,19 @@ TEST_CASE("ConfigValidator: Validation Logic", "[detail][config]") {
     REQUIRE(ConfigValidator::validate(config) == false);
     config.runtime.network.port_readonly = 3334;
 
+    config.runtime.network.enable_telegram_server = true;
     config.runtime.network.port_telegram = 3335;
     REQUIRE(ConfigValidator::validate(config) == false);
+
+    config.runtime.network.port_telegram = 3336;
+    REQUIRE(ConfigValidator::validate(config) == true);
+
+    config.runtime.network.enable_server = false;
+    config.runtime.network.port_telegram = 3333;
+    REQUIRE(ConfigValidator::validate(config) == true);
+
+    config.runtime.network.enable_telegram_server = false;
+    config.runtime.network.port_telegram = 0;
+    REQUIRE(ConfigValidator::validate(config) == true);
   }
 }
