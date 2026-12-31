@@ -715,7 +715,7 @@ TEST_CASE("TelegramClient: runtime timeout update, status, and pending cap",
   bool has_telegram_thread = false;
   controller.fetchStatus([&](const ebus::SystemResources& status) {
     for (const auto& thread : status.threads) {
-      if (std::string_view(thread.name) == "TelegramClient") {
+      if (std::string_view(thread.name) == "telegram_client") {
         has_telegram_thread = true;
       }
     }

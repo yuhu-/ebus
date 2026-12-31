@@ -56,7 +56,7 @@ bool TelegramClient::start() {
 
   running_.store(true, std::memory_order_release);
   worker_ = std::make_unique<platform::ServiceThread>(
-      "TelegramClient", [this]() { ioLoop(); },
+      "telegram_client", [this]() { ioLoop(); },
       OrchestrationLimits::telegram_client_stack_size,
       OrchestrationLimits::telegram_client_priority);
   worker_->start();
@@ -114,7 +114,7 @@ platform::ServiceThread::Status TelegramClient::getThreadStatus() const {
   if (worker_) {
     return worker_->status();
   }
-  return platform::ServiceThread::Status{"TelegramClient", -1, -1};
+  return platform::ServiceThread::Status{"telegram_client", -1, -1};
 }
 
 void TelegramClient::ioLoop() {
